@@ -1,0 +1,16 @@
+# Reviews the code before the merge. Needs another model than the engineer.
+agent: codex
+model: gpt-6.3-astra
+effort: medium
+prompt: prompts/reviewer.md
+limits:
+  memory: 4g
+  cpus: 4
+  timeout_minutes: 30
+network:
+  allow: []
+write: []
+append: []
+mounts: []
+write_mounts: []
+max_added_kb: null

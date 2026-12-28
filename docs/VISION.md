@@ -83,7 +83,7 @@ flowchart LR
   - the adapters at the boundaries (section 4.8);
   - the host checks of agent results, and the escape tests of the sandboxes;
   - the reports: PR texts and the digest with the spending of limits and money.
-- **Control configuration**: projects, workflows, roles, prompts and permissions. It is the entry point of a platform installation. Only the human changes it. It lives in its own repository, outside every project (principle 4), and `run` checks this. The platform ships no working prompts. Its tests use small test roles.
+- **Control configuration**: projects, workflows, roles, prompts and permissions. It is the entry point of a platform installation. Only the human changes it. It lives in its own repository, outside every project (principle 4), and `run` checks this. The platform ships only an example to copy, in [`demo/`](../demo/README.md). Its tests use small test roles.
 - **Project**: a repository that the agents write. It holds its code, its checks and its docs trail (section 4.3).
 - **State**: the queue, the [timeline of each task](adr/0022-record-the-timeline-of-each-task.md), the run records, the artifacts and the logs, on the host, outside every repository. SQLite, with an import into Postgres if needed. Agents never read the state store. When a step needs data from it, the host puts an extract for this task only into the inputs of the step.
 - **Sandbox**: one per run, removed after the run.

@@ -1,0 +1,51 @@
+# Example configuration
+
+This folder is an example of a control configuration. It tells the platform which repository the agents work in, who does which step, and with which rights. It is made for a Python project that uses `uv` and has the command `make check`.
+
+| File | What it has |
+|---|---|
+| `config.yaml` | The project, the workflow, the files that agents may change, the sandboxes and the GitHub access |
+| `roles/*.yaml` | The model, the limits and the rights of each role |
+| `roles/prompts/*.md` | The prompts |
+| `build-image.sh` | Builds the sandbox image with the packages of your project |
+
+The platform reads this folder only from the outside: the agents of your project never see it.
+
+## Before the first task
+
+You need macOS, `uv`, Docker Sandboxes (`sbx`), a Claude and a ChatGPT subscription, and a GitHub repository with a local clone.
+
+1. **Copy the folder** out of this repository, for example to `~/projects/example-control`. Keep it in a git repository of its own. It must not be inside the project: the platform refuses that.
+2. **Change `config.yaml`:** `repo`, `state_dir`, `author`, `zones` and `github`.
+3. **Log in** to Claude and to Codex in Docker Sandboxes ([documentation](https://docs.docker.com/ai/sandboxes/)). `sbx secret ls` shows the saved logins. The credentials stay on the host.
+4. **Create a GitHub token.** Use a fine-grained token for this one repository: Contents and Pull requests with read and write, and Issues with read if you add tasks from issues. Save it in the Keychain. The command asks for the token, so it does not get into the history of your shell:
+
+   ```
+   security add-generic-password -a "$USER" -s commiteam-github-example -w
+   ```
+
+5. **Build the images** and write the two printed names into `config.yaml`:
+
+   ```
+   ./build-image.sh claude
+   ./build-image.sh codex
+   ```
+
+## Work with tasks
+
+Run these commands in your clone of commiteam. Add a task with a title and a text, then start the loop:
+
+```
+CONFIG=~/projects/example-control/config.yaml
+uv run python -m commiteam.orchestrator --config $CONFIG add "Add a dark mode" < task.md
+uv run python -m commiteam.orchestrator --config $CONFIG run
+```
+
+A good task says what must work at the end, for example in a list "Done when". `status` shows the open tasks, and `show ID` shows one task and what you can do with it. `--help` lists all commands.
+
+## Change the example
+
+- **Only Claude:** in `analyst.yaml` and `reviewer.yaml`, set `agent: claude` and `model: claude-opus-5-6`, and remove `codex` from `sandboxes`. The engineer and the reviewer must have different models. The platform warns that both are from one vendor.
+- **Automatic merge:** `merge: auto` lets the platform merge after a passed check and an approval. Start with `manual` until you trust your checks and prompts.
+- **Prompts:** they are short on purpose. Extend them for your project when you see what the agents miss. Keep the JSON object at the end of the prompts of the analyst, the architect and the reviewer: the platform reads exactly this form.
+- **Project rules** belong into `AGENTS.md` of your project, not into the prompts.

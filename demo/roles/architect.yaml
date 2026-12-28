@@ -1,0 +1,16 @@
+# Checks the specification and writes the design before the code.
+agent: claude
+model: claude-opus-5-6
+effort: medium
+prompt: prompts/architect.md
+limits:
+  memory: 4g
+  cpus: 4
+  timeout_minutes: 30
+network:
+  allow: []
+write: []
+append: []
+mounts: []
+write_mounts: []
+max_added_kb: null

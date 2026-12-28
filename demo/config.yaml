@@ -1,0 +1,103 @@
+# An example configuration for one Python project that uses uv. Copy the folder demo/
+# into a repository of its own and change the values there. See README.md.
+
+# The local clone of the repository the agents work in.
+repo: ~/projects/example
+
+# The queue, the results and the logs. Outside every repository, so no agent can see it.
+state_dir: ~/projects/example-state
+
+# The author of the commits that an agent makes.
+author:
+  name: commiteam agent
+  email: agent@example.invalid
+
+# One entry per agent. build-image.sh reads them, so keep this layout.
+sandboxes:
+  claude: &claude
+    # The image of the vendor, pinned by digest.
+    kit: docker.io/sbx/claude@sha256:3a14f02d76f775b0675a51c750b53d211b424d3eea6d735f1d0cc285eba9c1ab
+    # Built by build-image.sh. The script prints the name.
+    image: commiteam-sandbox:replace-me-claude
+    # The kit opens these hosts by itself. An agent does not need them.
+    deny_network:
+      - deb.debian.org:80
+      - dhi.io:80
+      - downloads.claude.ai:443
+      - bridge.claudeusercontent.com:443
+      - mcp-proxy.anthropic.com:443
+  codex:
+    kit: docker.io/sbx/codex@sha256:40c191e70292adfa0fcd30b7cd04ba9e02a26ce532d90f7fdacb2d46a9a0f9c4
+    image: commiteam-sandbox:replace-me-codex
+    deny_network:
+      - api.github.com:443
+      - github.com:443
+      - release-assets.githubusercontent.com:443
+      - codeload.github.com:443
+      - files.openai.com:443
+      - releases.openai.com:443
+      - deb.debian.org:80
+      - dhi.io:80
+  # The check runs in the image of Claude, but without any network. It runs code that
+  # nobody has reviewed, and it must not use the subscription.
+  shell:
+    <<: *claude
+    deny_network:
+      - deb.debian.org:80
+      - dhi.io:80
+      - downloads.claude.ai:443
+      - bridge.claudeusercontent.com:443
+      - mcp-proxy.anthropic.com:443
+      - api.anthropic.com:443
+      - claude.com:443
+      - platform.claude.com:443
+
+# The names are files in roles/.
+workflow:
+  base: main
+  # They write the specification and the design before the code. null skips a step.
+  analyst: analyst
+  architect: architect
+  # true: a finished design waits until you approve it.
+  approve_plan: false
+  author: engineer
+  check: check
+  check_command: make check
+  # null means that no model reviews the code.
+  reviewer: reviewer
+  max_attempts: 2
+
+# manual: you merge every PR. auto: the platform merges a PR with a passed check and the
+# approval of the reviewer.
+publish:
+  merge: manual
+
+# Which files a task may change. The platform tells every role its zones and checks
+# every commit. A path that is in no list is closed. AGENTS.md, CLAUDE.md, .github,
+# uv.lock and the settings of the agents are always closed.
+zones:
+  # In every task.
+  open:
+    - README.md
+    - docs/**
+    - src/**
+    - tests/**
+  # Only in a task that you add with --allow-protected. You merge its PR.
+  protected:
+    - Makefile
+    - pyproject.toml
+  # Files that limit the agents, with a test command for you. This project has none.
+  guards: null
+
+github:
+  repo: your-name/example
+  # Prints the token. The token itself is in the macOS Keychain, never in this file.
+  token_command: [security, find-generic-password, -s, commiteam-github-example, -w]
+
+# Optional: gets a short message on stdin when the platform needs you.
+# notify_command: [/Users/me/bin/notify-me]
+
+# Optional: keeps a part of the subscription for your own work.
+# reserve:
+#   five_hour: {used_percent: 80, hours_before_reset: 1}
+#   seven_day: {used_percent: 80, hours_before_reset: 24}

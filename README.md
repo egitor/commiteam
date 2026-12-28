@@ -7,7 +7,7 @@ Each role works in a throwaway sandbox and gets only the rights it needs. A cont
 **State: a proof of concept**, [built by a human and AI](#how-this-project-was-built).
 
 - It runs on macOS with Docker Sandboxes.
-- It needs a configuration outside this repository: projects, roles, prompts and permissions. The repository has no working prompts, only a small test configuration.
+- It needs a configuration outside this repository: projects, roles, prompts and permissions. The folder [`demo/`](demo/README.md) has an example to start from.
 - There is no setup guide yet.
 
 More:

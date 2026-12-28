@@ -1,0 +1,13 @@
+# Runs check_command on the commit of the engineer. There is no LLM.
+agent: shell
+limits:
+  memory: 4g
+  cpus: 4
+  timeout_minutes: 20
+network:
+  allow: []
+write: []
+append: []
+mounts: []
+write_mounts: []
+max_added_kb: null

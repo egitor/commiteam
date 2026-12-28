@@ -13,9 +13,8 @@ from commiteam.runner.zones import Zones
 
 # GitHub refuses a longer body.
 GITHUB_BODY_LENGTH = 65_536
-# A full description is cut to this length, so there is room to add the notice to a
-# report that the previous version of the platform wrote. Only the sentence about a cut
-# list of files comes on top, so that it cuts nothing else.
+# A full description is cut to this length. Only the sentence about a cut list of files
+# comes on top, so that it cuts nothing else.
 BODY_LENGTH = 65_000
 # The list of files in the warning about protected files.
 WARNING_FILES_LENGTH = 2_000
@@ -24,15 +23,8 @@ WARNING_LENGTH = 4_000
 WARNING_START = "<!-- commiteam: protected files -->"
 WARNING_END = "<!-- commiteam: end of protected files -->"
 REPORT_BEGIN = "<!-- commiteam: the report of the platform starts here -->"
-# PRs that are open can have the line of the previous version.
-_OLD_REPORT_BEGIN = (
-    "<!-- commiteam: the platform rewrites the text between these comments. "
-    "Write your own text above or below them. -->"
-)
 REPORT_END = "<!-- commiteam: end of the platform text, sha256 {digest} -->"
-_BEGIN_LINE = re.compile(
-    rf"^(?:{re.escape(REPORT_BEGIN)}|{re.escape(_OLD_REPORT_BEGIN)})$", re.MULTILINE
-)
+_BEGIN_LINE = re.compile(rf"^{re.escape(REPORT_BEGIN)}$", re.MULTILINE)
 _END_LINE = re.compile(
     r"^<!-- commiteam: end of the platform text, sha256 ([0-9a-f]{64}) -->$",
     re.MULTILINE,
@@ -283,7 +275,7 @@ def _proven_report(body: str) -> str:
     if begin := _BEGIN_LINE.search(body):
         end = next(reversed(list(_END_LINE.finditer(body, begin.end()))), None)
         if end and _hash(body[begin.end() : end.start()]) == end[1]:
-            return REPORT_BEGIN + body[begin.end() : end.end()]
+            return body[begin.start() : end.end()]
     return ""
 
 

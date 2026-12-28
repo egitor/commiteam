@@ -25,7 +25,6 @@ from .world import (
     HAND_EDITS,
     HOST_TESTS,
     NOTICE,
-    OLD_BEGIN,
     PULL_BRANCH,
     SPEC,
     Crash,
@@ -1044,14 +1043,13 @@ def test_owner_decides_with_the_report_after_a_correction(
 
 
 @pytest.mark.parametrize("line_end", ["\n", "\r\n"])
-def test_correction_of_a_description_of_the_previous_version(
+def test_correction_keeps_only_the_text_of_the_platform(
     world: World, line_end: str
 ) -> None:
     waiting_pull(world)
     pull = world.github.pulls[1]
     report = report_of(pull["body"])
-    old = report.replace(pull_text.REPORT_BEGIN, OLD_BEGIN)
-    pull["body"] = f"Above.\n\n{old}\n\nBelow.".replace("\n", line_end)
+    pull["body"] = f"Above.\n\n{report}\n\nBelow.".replace("\n", line_end)
     world.save_zones(protected=["*.py"])
     world.github.move_base()
     world.loop.refresh()
@@ -1075,9 +1073,10 @@ def test_report_with_other_line_ends_in_a_quoted_text_stays(world: World) -> Non
     assert pull_text._proven_report(body) == report_of(body)
 
 
-def written_report(interior: str, begin: str = pull_text.REPORT_BEGIN) -> str:
+def written_report(interior: str) -> str:
     digest = sha256(interior.encode()).hexdigest()
-    return begin + interior + pull_text.REPORT_END.format(digest=digest)
+    end = pull_text.REPORT_END.format(digest=digest)
+    return pull_text.REPORT_BEGIN + interior + end
 
 
 COMMIT = "c" * 40
@@ -1098,12 +1097,11 @@ def corrected(
     return pull_text._corrected(body, warnings, notice, COMMIT, issue)
 
 
-@pytest.mark.parametrize("begin", [pull_text.REPORT_BEGIN, OLD_BEGIN])
-def test_proven_report(begin: str) -> None:
+def test_proven_report() -> None:
     # An agent can quote the lines of the platform inside the report.
-    quoted = f"{pull_text.REPORT_BEGIN}\n{OLD_BEGIN}\n{pull_text.WARNING_START}"
+    quoted = f"{pull_text.REPORT_BEGIN}\n{pull_text.WARNING_START}"
     interior = f"\n\n{quoted}\n{pull_text.REPORT_END.format(digest='0' * 64)}\n\n"
-    body = f"Above.\n\n{written_report(interior, begin)}\n\nBelow."
+    body = f"Above.\n\n{written_report(interior)}\n\nBelow."
     assert pull_text._proven_report(body) == written_report(interior)
 
 
@@ -1131,18 +1129,3 @@ def test_right_warning_needs_no_correction(
     body = "\n\n".join(filter(None, [warned, NOTICE, proven]))
     saved = body.replace("\n", line_end)
     assert corrected(saved, (warned, warned)) == body
-
-
-def test_longest_old_description_has_room_for_the_notice() -> None:
-    """The previous version filled a description up to its limit."""
-    old, new = warning(["a" * 3_800]), warning(["b" * 3_800])
-    assert len(new) <= pull_text.WARNING_LENGTH
-    room = pull_text.BODY_LENGTH - pull_text.WARNING_LENGTH
-    empty = len(written_report(f"{COMMIT_SECTION}\n\n", OLD_BEGIN))
-    interior = f"{COMMIT_SECTION}{'x' * (room - empty)}\n\n"
-    report = written_report(interior, OLD_BEGIN)
-    assert len(report) == room
-    notice = pull_text._notice(10**18)
-    body = corrected(f"{old}\n\n{report}", (new, new), notice=notice)
-    assert body.endswith(report.removeprefix(OLD_BEGIN))
-    assert len(body) <= pull_text.GITHUB_BODY_LENGTH

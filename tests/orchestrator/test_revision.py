@@ -46,7 +46,6 @@ from .world import (
     FOR_AUTHOR,
     HAND_EDITS,
     NOTICE,
-    OLD_BEGIN,
     OWNER_FEEDBACK,
     OWNER_SECTION,
     OWNER_WORDS,
@@ -757,27 +756,6 @@ def test_long_rounds_fit(world: World) -> None:
     assert "(cut: 3000 of 20000 characters)" in body and "Other PR" not in body
     headings = [line for line in outside_blocks(body) if line.startswith("### Round")]
     assert headings == [f"### Round {number} of 11" for number in range(1, 12)]
-
-
-@pytest.mark.usefixtures("revision")
-def test_task_paused_by_the_previous_version_goes_on(world: World) -> None:
-    body = world.github.pull(1).body.replace(pull_text.REPORT_BEGIN, OLD_BEGIN)
-    body = body.replace(pull_text.NO_REVIEW, "My words in the report.")
-    world.github.pulls[1]["body"] = f"Maintainer.\n\n{body}"
-    world.github.fail = "edit_pull"
-    world.steps(1)
-    world.github.fail = ""
-    old_note = "the text between the commiteam comments changed."
-    assert world.store.update(world.task(), note=old_note)
-    when = world.task().not_before
-    assert when is not None
-    assert not world.loop.step()
-
-    world.clock.time = when
-    world.restart()
-    world.steps(1)
-    assert (world.task().state, world.task().note) == ("waits_merge", None)
-    assert_described(world)
 
 
 @pytest.mark.parametrize("failure", ["check", "review"])

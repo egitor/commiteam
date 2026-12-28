@@ -830,13 +830,6 @@ NOTICE = (
 )
 
 
-# The first line of a report that the previous version of the platform wrote.
-OLD_BEGIN = (
-    "<!-- commiteam: the platform rewrites the text between these comments. "
-    "Write your own text above or below them. -->"
-)
-
-
 def report_of(body: str) -> str:
     return body[body.index(pull_text.REPORT_BEGIN) :]
 

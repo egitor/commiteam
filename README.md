@@ -14,6 +14,7 @@ More:
 
 - [Vision](docs/VISION.md): goals, principles and design
 - [Architecture decisions](docs/adr/README.md) (ADRs), in `docs/adr/`
+- [Contributing](CONTRIBUTING.md): issues are welcome, pull requests are not open yet
 - [License](LICENSE): MIT
 
 ## Configuration

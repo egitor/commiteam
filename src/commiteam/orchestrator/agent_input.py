@@ -4,7 +4,7 @@ from collections.abc import Sequence
 
 from commiteam.orchestrator.answers import _finding_lines
 from commiteam.orchestrator.conflicts import _conflict_facts
-from commiteam.orchestrator.correction import PLANNERS
+from commiteam.orchestrator.correction import PLANNERS, done_rounds
 from commiteam.orchestrator.evidence import EarlierReview, work_commit
 from commiteam.orchestrator.spec_folder import folder_path
 from commiteam.orchestrator.store import BaseMove, State, Task
@@ -36,6 +36,39 @@ REVIEW_RULE = (
     "Where the feedback conflicts with the specification or the design, "
     "code that follows the feedback is right, "
     "and code that follows the conflicting specification or design is a finding."
+)
+# These take the place of the two rules above when some rounds are done.
+DONE_RULE = (
+    "The maintainer wrote the rounds below after the task, the oldest first. "
+    "The heading of each round says if it is done or open. "
+    "The directions of done rounds are already worked into the plan, which is "
+    "{plan} above. Do not carry them out again. "
+    "Where a done round and the present plan differ, the plan counts. "
+    "A direction of a done round about something that the plan does not mention "
+    "still applies, and it counts more than the task. "
+    "For such directions, the later round counts. "
+    "{design_first}"
+    "Open rounds count more than the task, the plan and the done rounds. "
+    "Where two open rounds conflict, the later round counts. "
+    "Directions of earlier open rounds that do not conflict still apply."
+)
+DESIGN_FIRST = (
+    "If a done round changed the design and the specification still says otherwise, "
+    "the design counts. "
+)
+DONE_REVIEW_RULE = (
+    "Review the code against the feedback of the maintainer by this rule. "
+    "Code that follows the present plan is not a finding because of a done round. "
+    "{design_first}"
+    "Code that ignores a direction of a done round about something that the plan "
+    "does not mention is a finding. "
+    "Where an open round conflicts with the plan or a done round, "
+    "code that follows the open round is right, "
+    "and code that follows the conflicting plan is a finding."
+)
+DESIGN_FIRST_IN_REVIEW = (
+    "Where the design differs from the specification because of a done round, "
+    "code that follows the design is right. "
 )
 COMMIT_RULE = (
     "When the platform merges the PR, the message of the last commit of the engineer "
@@ -83,7 +116,7 @@ CORRECTION = (
     "# Correction of your earlier {name}, from the platform\n\n"
     "The {name} above is your own earlier text. The maintainer read it and commented "
     "on it in round {round} of the feedback above. If there are later rounds, they "
-    "count too. Change only what the feedback requires and keep all other parts as "
+    "count too. Change only what {required} and keep all other parts as "
     "they are. Return the whole corrected {name} in your usual answer, not only the "
     "changes: it replaces the earlier one. If you cannot do this, your other usual "
     "answer is still possible."
@@ -146,14 +179,40 @@ def _task_text(task: Task) -> str:
     return f"{SOURCE_RULE}{''.join(known)}{_owner_text(task)}"
 
 
+def _owner_rule(task: Task) -> str:
+    if not done_rounds(task):
+        return OWNER_RULE
+    texts = {"the specification": task.spec, "the design": task.design}
+    return DONE_RULE.format(
+        plan=" and ".join(name for name, text in texts.items() if text),
+        design_first=DESIGN_FIRST if task.spec and task.design else "",
+    )
+
+
+def _review_rule(task: Task) -> str:
+    if not done_rounds(task):
+        return REVIEW_RULE
+    design_first = DESIGN_FIRST_IN_REVIEW if task.spec and task.design else ""
+    return DONE_REVIEW_RULE.format(design_first=design_first)
+
+
+def _round_state(number: int, done: int) -> str:
+    """What the heading of a round says about it. Nothing while no round is done."""
+    if not done:
+        return ""
+    return ", done" if number <= done else ", open"
+
+
 def _owner_text(task: Task) -> str:
     if not task.owner_history:
         return ""
-    parts = [f"\n\n# Feedback, written by the maintainer\n\n{OWNER_RULE}"]
+    parts = [f"\n\n# Feedback, written by the maintainer\n\n{_owner_rule(task)}"]
     count = len(task.owner_history)
+    done = done_rounds(task)
     for number, entry in enumerate(task.owner_history, start=1):
         pull = f", on PR #{entry.pull}" if entry.pull is not None else ""
-        parts.append(f"\n\n## Round {number} of {count}{pull}")
+        state = _round_state(number, done)
+        parts.append(f"\n\n## Round {number} of {count}{state}{pull}")
         if entry.note is not None:
             parts.append(f"\n\n{NOTE_INTRO}\n\n{_quote(entry.note)}")
         parts.append(f"\n\nThe words of the maintainer:\n\n{_quote(entry.text)}")
@@ -176,20 +235,27 @@ def _folder_text(task: Task, rule: str) -> str:
     return f"\n\n{FOLDER_TITLE}\n\n{rule.format(folder=folder)}"
 
 
-def _correction_text(step: State, correction_round: int | None) -> str:
+def _correction_text(task: Task, step: State, correction_round: int | None) -> str:
     if correction_round is None:
         return ""
-    name = PLANNERS[step].name
-    return f"\n\n{CORRECTION.format(name=name, round=correction_round)}"
+    # The round of the request is open: it came after the saved text.
+    required = (
+        "the open rounds require" if done_rounds(task) else "the feedback requires"
+    )
+    correction = CORRECTION.format(
+        name=PLANNERS[step].name, round=correction_round, required=required
+    )
+    return f"\n\n{correction}"
 
 
 def _analyst_text(task: Task, correction_round: int | None = None) -> str:
-    correction = _correction_text("analyze", correction_round)
+    correction = _correction_text(task, "analyze", correction_round)
     return _task_text(task) + correction + _report_text(task)
 
 
 def _architect_text(task: Task, correction_round: int | None = None) -> str:
-    return _task_text(task) + _correction_text("design", correction_round)
+    correction = _correction_text(task, "design", correction_round)
+    return _task_text(task) + correction
 
 
 def _author_text(
@@ -207,9 +273,11 @@ def _author_text(
                 f"Your earlier work is on this branch. PR #{task.pull} has an older "
                 "version of it."
             )
+        rounds = "the open rounds of " if done_rounds(task) else ""
         step = (
             f"{earlier} The maintainer sent it back. Continue from it and do what the "
-            "maintainer asks in the feedback above. The last round is the newest."
+            f"maintainer asks in {rounds}the feedback above. "
+            "The last round is the newest."
         )
     elif task.branch is not None:
         fix = " and fix the problems in the report below" if task.feedback else ""
@@ -343,7 +411,7 @@ def _reviewer_text(
 ) -> str:
     rule = ""
     if task.owner_history:
-        rule = f"\n\n# Rule for the review, from the platform\n\n{REVIEW_RULE}"
+        rule = f"\n\n# Rule for the review, from the platform\n\n{_review_rule(task)}"
     work = work_commit(task, task.head_sha)
     rule += f"\n\n{_summary_text(author, work)}"
     if conflicts:

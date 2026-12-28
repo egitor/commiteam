@@ -27,8 +27,10 @@ from .world import (
     needs_owner_with_a_pull,
     plain_task,
     quote,
+    round_headings,
     save_notify,
     say,
+    use_github,
 )
 
 NEW_DESIGN = '{"status": "ready", "design": "Change b.py.", "problems": []}'
@@ -431,6 +433,9 @@ def test_no_approval_of_the_old_design_after_a_failed_correction(
         world.agents.add("architect", summary="No JSON.")
     world.steps(3)
     assert (world.task().state, world.task().design) == ("needs_owner", "Change a.py.")
+    # No failed run makes the comment done.
+    for _, text, _ in world.agents.calls[-3:]:
+        assert round_headings(text) == ["Round 1 of 1"]
 
     assert_no_approval(world, command)
 
@@ -633,3 +638,168 @@ def test_cancel_during_the_design_wins(asks: World) -> None:
     task = asks.task()
     assert (task.state, task.plan_ready, task.design) == ("cancelled", False, None)
     assert all(event.step != "needs_owner" for event in asks.store.timeline(1))
+
+
+# The rounds of feedback after a corrected plan
+
+
+def prompts(world: World, calls: int) -> list[str]:
+    """The inputs of the last runs, the oldest first."""
+    return [text for _, text, _ in world.agents.calls[-calls:]]
+
+
+def comment(
+    command: Owner, monkeypatch: pytest.MonkeyPatch, text: str, *args: str
+) -> None:
+    say(monkeypatch, text)
+    code, output = command("answer", "1", *args)
+    assert code == 0, output
+
+
+def assert_all_done(inputs: list[str], rounds: int) -> None:
+    expected = [f"Round {n} of {rounds}, done" for n in range(1, rounds + 1)]
+    for text in inputs:
+        assert round_headings(text) == expected
+
+
+def approve_and_build(world: World, command: Owner) -> list[str]:
+    """The inputs of the engineer and of the reviewer."""
+    assert command("approve", "1")[0] == 0
+    world.agents.good()
+    world.steps(3)
+    return [
+        text for role, text, _ in world.agents.calls if role in ("engineer", "reviewer")
+    ]
+
+
+def test_no_finished_comment_is_carried_out_again(
+    waiting: Task, world: World, command: Owner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    comment(command, monkeypatch, "Remove point 3.")
+    run_architect(world)
+    [first] = prompts(world, 1)
+    assert round_headings(first) == ["Round 1 of 1"]
+    comment(command, monkeypatch, "Rename a.")
+    world.agents.add("architect", summary="No JSON.")
+    world.steps(1)
+    run_architect(world)
+    failed, second = prompts(world, 2)
+    # The failed run changes nothing about what is done.
+    assert failed == second
+    assert round_headings(second) == ["Round 1 of 2, done", "Round 2 of 2, open"]
+    assert "Change only what the open rounds require" in second
+
+    engineer, reviewer = approve_and_build(world, command)
+
+    assert_all_done([engineer, reviewer], 2)
+    for text in (engineer, reviewer):
+        assert quote("Change b.py.") in text and quote("Remove point 3.") in text
+        assert "Do not carry them out again." in text
+    assert "not a finding because of a done round" in reviewer
+
+
+def test_an_answer_before_the_comment_is_done_with_it(
+    asks: World, command: Owner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asks.add()
+    asks.agents.add("analyst", summary=QUESTIONS)
+    asks.steps(1)
+    note = asks.task().note
+    assert note
+    comment(command, monkeypatch, "The first one.")
+    asks.agents.plan()
+    asks.steps(2)
+    # An answer alone is no comment on a plan, so nothing is done.
+    for text in prompts(asks, 2):
+        assert round_headings(text) == ["Round 1 of 1"]
+    comment(command, monkeypatch, COMMENT)
+    run_architect(asks)
+
+    for text in approve_and_build(asks, command):
+        assert_all_done([text], 2)
+        assert f"{quote(note)}\n\nThe words of the maintainer:" in text
+        assert f"The words of the maintainer:\n\n{quote('The first one.')}" in text
+
+
+def test_retry_opens_the_comment_of_the_dropped_design(
+    waiting: Task, world: World, command: Owner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    comment(command, monkeypatch, COMMENT)
+    run_architect(world)
+
+    assert command("retry", "1")[0] == 0
+    run_architect(world)
+
+    [again] = prompts(world, 1)
+    assert round_headings(again) == ["Round 1 of 1"]
+    assert quote(COMMENT) in again and "Change b.py." not in again
+    assert_all_done(approve_and_build(world, command), 1)
+
+
+@pytest.mark.parametrize("analyst", ["analyst", None])
+def test_a_comment_from_analyze_is_done_after_the_new_plan(
+    world: World,
+    command: Owner,
+    monkeypatch: pytest.MonkeyPatch,
+    analyst: str | None,
+) -> None:
+    world.save_config(analyst=analyst)
+    world.save_config_with(approve_plan=True)
+    world.add()
+    if analyst:
+        world.agents.add("analyst", summary=SPEC)
+        world.steps(1)
+    else:
+        world.steps(1)  # The step analyze has no role.
+    run_architect(world)
+    comment(command, monkeypatch, COMMENT, "--from", "analyze")
+    if analyst:
+        world.agents.add("analyst", summary=NEW_SPEC)
+    world.steps(1)
+    run_architect(world)
+
+    [architect] = prompts(world, 1)
+    assert "Change b.py." not in architect
+    if analyst:
+        assert quote("One is valid.") in architect
+        assert_all_done([architect], 1)
+        assert "which is the specification above" in architect
+    else:
+        assert round_headings(architect) == ["Round 1 of 1"]
+    assert_all_done(approve_and_build(world, command), 1)
+
+
+def test_a_send_back_after_the_corrected_plan_is_open(
+    world: World, command: Owner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world.save_config(reviewer=None)
+    world.save_config_with(approve_plan=True)
+    world.restart()
+    world.add()
+    world.agents.plan()
+    world.steps(2)
+    comment(command, monkeypatch, COMMENT)
+    run_architect(world)
+    assert command("approve", "1")[0] == 0
+    world.agents.add("engineer")
+    world.agents.add("check")
+    world.steps(3)
+    assert (world.task().state, world.task().pull) == ("waits_merge", 1)
+    world.save_config_with(reviewer="reviewer")
+    world.restart()
+    use_github(world, monkeypatch)
+
+    say(monkeypatch, "Use a table.")
+    assert command("send-back", "1")[0] == 0
+    world.agents.good()
+    world.steps(3)
+
+    engineer, _, reviewer = prompts(world, 3)
+    for text in (engineer, reviewer):
+        assert round_headings(text) == [
+            "Round 1 of 2, done",
+            "Round 2 of 2, open, on PR #1",
+        ]
+        assert "Open rounds count more than the task, the plan" in text
+    assert "do what the maintainer asks in the open rounds of" in engineer
+    assert "code that follows the conflicting plan is a finding" in reviewer

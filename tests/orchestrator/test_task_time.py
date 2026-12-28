@@ -83,6 +83,8 @@ def saved(
         "platform_commits": (),
         "plan_ready": False,
         "owner_history": (),
+        "spec_rounds": 0,
+        "design_rounds": 0,
         "manual_merge": False,
         "created_at": START,
         "updated_at": updated_at or events[-1].at or START,

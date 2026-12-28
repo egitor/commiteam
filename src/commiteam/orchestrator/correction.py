@@ -1,9 +1,9 @@
-"""When a planning role corrects its earlier text after a comment of the maintainer.
-No input and no output."""
+"""When a planning role corrects its earlier text after a comment of the maintainer,
+and which rounds of feedback the saved texts have worked in. No input and no output."""
 
 from typing import Literal, NamedTuple
 
-from commiteam.orchestrator.store import State, Task
+from commiteam.orchestrator.store import ORDER, State, Task
 from commiteam.runner.config import Workflow
 
 PlanStep = Literal["analyze", "design"]
@@ -57,6 +57,35 @@ def request_mark(task: Task, step: State) -> State | None:
     about a text that already waits only adds to the first request, so it has no mark.
     task: before the restart."""
     return None if pending(task) == step else step
+
+
+def comment_mark(task: Task, step: State, workflow: Workflow) -> State | None:
+    """The mark of the feedback of `answer --from step`. It is a comment on a plan if
+    a text is saved at step or later and a role there can read it, also another role
+    than the one that wrote the text. task: before the restart."""
+    planners = [
+        planner
+        for at, planner in PLANNERS.items()
+        if ORDER.index(at) >= ORDER.index(step)
+    ]
+    saved = any(getattr(task, planner.field) for planner in planners)
+    read = any(getattr(workflow, planner.role) for planner in planners)
+    return request_mark(task, step) if saved and read else None
+
+
+def covered_rounds(task: Task) -> int:
+    """How many rounds a ready text works in. task: as the run of the planner got it.
+    Without a comment on a plan, the feedback is only answers, and they stay open."""
+    if any(entry.corrects for entry in task.owner_history):
+        return len(task.owner_history)
+    return 0
+
+
+def done_rounds(task: Task) -> int:
+    """How many of the first rounds are done: a saved text has worked them in."""
+    spec = task.spec_rounds if task.spec else 0
+    design = task.design_rounds if task.design else 0
+    return max(spec, design)
 
 
 def request_round(task: Task) -> int | None:

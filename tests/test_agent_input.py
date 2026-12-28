@@ -11,6 +11,8 @@ from commiteam.orchestrator.agent_input import (
     FOLDER_FOR_AUTHOR,
     FOLDER_FOR_REVIEWER,
     FOLDER_TITLE,
+    OWNER_RULE,
+    REVIEW_RULE,
     _analyst_text,
     _architect_text,
     _author_text,
@@ -413,3 +415,177 @@ def test_rule_about_earlier_findings(last: str, head: str, rule: str) -> None:
         with_folder(head), author("I wrote it."), reviews=[review(last)]
     )
     assert rule in text
+
+
+FALSE_HEADING = "Again.\n## Round 1 of 2, open"
+MIXED = (
+    OwnerFeedback(text="Zero.", note="Which number?"),
+    OwnerFeedback(text="Remove point 3.", corrects="design"),
+    OwnerFeedback(text=FALSE_HEADING, pull=7),
+    OwnerFeedback(text="Zero."),
+)
+PLAN_TEXTS = {"spec": "Spec.", "design": "Design."}
+WORDS = "The words of the maintainer:"
+
+
+def inputs(**values: Any) -> list[str]:
+    """What the analyst, architect, engineer and reviewer get."""
+    task = engineer_task(**values)
+    return [
+        _analyst_text(task),
+        _architect_text(task),
+        _author_text(task),
+        _reviewer_text(task, author("I wrote it.")),
+    ]
+
+
+def rules_of(text: str) -> list[str]:
+    """The lines of the platform about the feedback and, last, about the review."""
+    lines = text.split("\n")
+    titles = [
+        "# Feedback, written by the maintainer",
+        "# Rule for the review, from the platform",
+    ]
+    return [lines[lines.index(title) + 2] for title in titles if title in lines]
+
+
+def test_done_and_open_rounds_reach_every_role() -> None:
+    for text in inputs(**PLAN_TEXTS, design_rounds=2, owner_history=MIXED):
+        headings = [line for line in text.splitlines() if line.startswith("## Round")]
+        assert headings == [
+            "## Round 1 of 4, done",
+            "## Round 2 of 4, done",
+            "## Round 3 of 4, open, on PR #7",
+            "## Round 4 of 4, open",
+        ]
+        assert [
+            quote for quote in quotes(text) if quote in (*words_of(MIXED),)
+        ] == list(words_of(MIXED))
+        assert f"{WORDS}\n\n> Again.\n> ## Round 1 of 2, open\n" in text
+        rule = rules_of(text)[0]
+        assert (
+            "The directions of done rounds are already worked into the plan, which "
+            "is the specification and the design above. Do not carry them out again."
+        ) in rule
+        assert (
+            "Where a done round and the present plan differ, the plan counts." in rule
+        )
+        assert (
+            "Open rounds count more than the task, the plan and the done rounds."
+        ) in rule
+        # The rules for rounds without a done one would contradict these.
+        assert OWNER_RULE not in text and REVIEW_RULE not in text
+
+
+def words_of(history: tuple[OwnerFeedback, ...]) -> list[str]:
+    """The note and the words of each round, in their order."""
+    return [
+        text
+        for entry in history
+        for text in (entry.note, entry.text)
+        if text is not None
+    ]
+
+
+def test_done_design_counts_more_than_the_specification() -> None:
+    _, _, engineer, reviewer = inputs(
+        **PLAN_TEXTS, design_rounds=2, owner_history=MIXED[:2]
+    )
+    omitted = "about something that the plan does not mention"
+
+    assert (
+        "If a done round changed the design and the specification still says "
+        "otherwise, the design counts."
+    ) in rules_of(engineer)[0]
+    assert f"A direction of a done round {omitted} still applies" in engineer
+    rule, review_rule = rules_of(reviewer)
+    assert rule == rules_of(engineer)[0]
+    for part in (
+        "Code that follows the present plan is not a finding because of a done round.",
+        "Where the design differs from the specification because of a done round, "
+        "code that follows the design is right.",
+        f"Code that ignores a direction of a done round {omitted} is a finding.",
+        "code that follows the open round is right, and code that follows the "
+        "conflicting plan is a finding.",
+    ):
+        assert part in review_rule
+
+
+@pytest.mark.parametrize(
+    ("values", "plan"),
+    [
+        ({"spec": "Spec.", "spec_rounds": 1, "design_rounds": 1}, "specification"),
+        ({"design": "Design.", "design_rounds": 1}, "design"),
+    ],
+)
+def test_only_present_texts_are_named(values: dict[str, Any], plan: str) -> None:
+    for text in inputs(**values, owner_history=MIXED[:2]):
+        assert f"worked into the plan, which is the {plan} above." in text
+        assert "the design counts" not in text
+        assert "code that follows the design is right" not in text
+
+
+@pytest.mark.parametrize(
+    "history",
+    [
+        (),
+        (OwnerFeedback(text="Zero.", note="Which number?"),),
+        (OwnerFeedback(text="Use a table.", pull=7),),
+    ],
+    ids=["no feedback", "answer", "PR feedback"],
+)
+def test_without_a_done_round_the_input_is_as_before(
+    history: tuple[OwnerFeedback, ...],
+) -> None:
+    # Written out: a task without a comment on a plan keeps these words.
+    rule = (
+        "The maintainer wrote the rounds below after the task, the oldest first. "
+        "Where two rounds conflict, the later round counts. "
+        "Directions of earlier rounds that do not conflict still apply. "
+        "Where the feedback conflicts with the task, the specification or the design, "
+        "the feedback counts."
+    )
+    review_rule = (
+        "Review the code against the feedback of the maintainer by this rule. "
+        "Where the feedback conflicts with the specification or the design, "
+        "code that follows the feedback is right, "
+        "and code that follows the conflicting specification or design is a finding."
+    )
+    *planners, reviewer = inputs(**PLAN_TEXTS, owner_history=history)
+
+    for text in planners:
+        assert rules_of(text) == ([rule] if history else [])
+    assert rules_of(reviewer) == ([rule, review_rule] if history else [])
+    for text in (*planners, reviewer):
+        headings = [line for line in text.splitlines() if line.startswith("## Round")]
+        pull = ", on PR #7" if history and history[0].pull else ""
+        assert headings == ([f"## Round 1 of 1{pull}"] if history else [])
+
+
+@pytest.mark.parametrize(
+    ("design_rounds", "required"),
+    [(0, "the feedback requires"), (1, "the open rounds require")],
+)
+def test_correction_asks_for_the_open_rounds(design_rounds: int, required: str) -> None:
+    task = engineer_task(
+        **PLAN_TEXTS, design_rounds=design_rounds, owner_history=MIXED[:2]
+    )
+
+    assert f"Change only what {required} and keep" in _architect_text(task, 2)
+
+
+@pytest.mark.parametrize(
+    ("design_rounds", "rounds"),
+    [(0, "the feedback"), (1, "the open rounds of the feedback")],
+)
+def test_send_back_asks_for_the_open_rounds(design_rounds: int, rounds: str) -> None:
+    task = engineer_task(
+        design="Design.",
+        design_rounds=design_rounds,
+        branch="agent/work",
+        pull=1,
+        owner_feedback="Use a table.",
+        owner_history=(MIXED[1], SENT_BACK),
+    )
+
+    assert f"do what the maintainer asks in {rounds} above." in _author_text(task)

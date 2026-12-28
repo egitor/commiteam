@@ -1,0 +1,50 @@
+# A test configuration of one project. The tests replace the paths and the repository.
+# The tests with real sandboxes take "sandboxes" from the file in COMMITEAM_CONFIG:
+# its images exist only on the host.
+
+repo: ~/example
+state_dir: ~/example-state
+
+author:
+  name: commiteam agent
+  email: agent@example.invalid
+
+sandboxes:
+  claude: &claude
+    kit: docker.io/sbx/claude@sha256:95eb7138d386c4e4011c1129b2acf66254d61424c584644412e9aad05dd79c64
+    image: example-sandbox:claude
+    deny_network: []
+  codex:
+    kit: docker.io/sbx/codex@sha256:40c191e70292adfa0fcd30b7cd04ba9e02a26ce532d90f7fdacb2d46a9a0f9c4
+    image: example-sandbox:codex
+    deny_network: []
+  shell: *claude
+
+workflow:
+  base: main
+  analyst: analyst
+  architect: architect
+  approve_plan: false
+  author: engineer
+  check: check
+  check_command: make check
+  reviewer: reviewer
+  max_attempts: 3
+
+publish:
+  merge: auto
+
+zones:
+  open:
+    - packages/app/**
+  protected:
+    - Makefile
+    - pyproject.toml
+  guards:
+    paths:
+      - packages/sandbox
+    host_tests: uv run pytest -m sandbox
+
+github:
+  repo: owner/example
+  token_command: [print-token]

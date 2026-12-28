@@ -1,0 +1,13 @@
+# Service role. It runs the checks on the branch of the author, there is no LLM.
+agent: shell
+limits:
+  memory: 4g
+  cpus: 4
+  timeout_minutes: 20
+network:
+  allow: []
+write: []
+append: []
+mounts: []
+write_mounts: []
+max_added_kb: null

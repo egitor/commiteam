@@ -1,0 +1,16 @@
+# Writes the specification of a task before the design. A test role.
+agent: codex
+model: gpt-6.2-sol
+effort: high
+prompt: prompts/analyst.md
+limits:
+  memory: 4g
+  cpus: 4
+  timeout_minutes: 30
+network:
+  allow: []
+write: []
+append: []
+mounts: []
+write_mounts: []
+max_added_kb: null

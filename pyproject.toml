@@ -1,0 +1,64 @@
+[project]
+name = "commiteam"
+version = "0.1.0"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.15"
+dependencies = ["pydantic==2.14.4", "pyyaml==6.0.4"]
+
+[dependency-groups]
+dev = [
+    "mypy==2.4.1",
+    "pytest==9.2.0",
+    "pytest-xdist==3.8.0",
+    "ruff==0.17.6",
+    "types-pyyaml==6.0.12.20261122",
+]
+
+[build-system]
+requires = ["uv_build==0.13.10"]
+build-backend = "uv_build"
+
+[tool.uv]
+# Supply chain protection: ignore releases younger than two weeks.
+exclude-newer = "14 days"
+
+[tool.ruff]
+src = ["src"]
+
+[tool.ruff.lint]
+select = [
+    "B", "C4", "C901", "DTZ", "E", "F", "FURB", "G", "I", "ISC", "LOG", "PERF", "PIE",
+    "PLE", "PLW", "PTH", "RET", "RSE", "RUF", "S", "SIM", "SLF", "SLOT", "T10", "UP", "W",
+]
+ignore = [
+    "ISC004", # Texts in lists are split over lines on purpose.
+    "RUF001", # The tests use look-alike characters on purpose.
+    "S101", # `assert` is normal in tests, and mypy needs it in some places.
+    "S310", # All URLs start with a constant https address.
+    "S603", "S607", # The platform starts git and sbx by name, never through a shell.
+    "S608", # Only text from the code goes into SQL. Values go in as parameters.
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S", "SLF"]
+
+[tool.ruff.lint.mccabe]
+# Do not raise this number (ADR 0026). `noqa: C901` marks the older functions above it.
+# A new function gets no such mark. RUF100 finds a mark that is no longer needed.
+max-complexity = 10
+
+[tool.mypy]
+strict = true
+files = ["src", "tests"]
+warn_unreachable = true
+warn_unused_configs = true
+enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--import-mode=importlib", "--strict-markers", "-m", "not sandbox and not push"]
+markers = [
+    "sandbox: starts real sandboxes, only on the host, outside the sandbox of an AI agent",
+    "push: runs git push to a temporary local repository, only outside the session of an AI agent",
+]

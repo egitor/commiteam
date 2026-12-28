@@ -1,0 +1,16 @@
+# Reviews the code of the engineer before the merge. A test role.
+agent: claude
+model: claude-opus-5-5
+effort: high
+prompt: prompts/reviewer.md
+limits:
+  memory: 4g
+  cpus: 4
+  timeout_minutes: 30
+network:
+  allow: []
+write: []
+append: []
+mounts: []
+write_mounts: []
+max_added_kb: null

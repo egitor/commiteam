@@ -1,0 +1,16 @@
+# Writes the code. A test role.
+agent: codex
+model: gpt-6.2-sol
+effort: high
+prompt: prompts/engineer.md
+limits:
+  memory: 4g
+  cpus: 4
+  timeout_minutes: 60
+network:
+  allow: []
+write: zones
+append: []
+mounts: []
+write_mounts: []
+max_added_kb: null

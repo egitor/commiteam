@@ -8,10 +8,10 @@ Source: the task of the maintainer "Do not carry out a finished comment about a 
 
 Agents get all rounds of feedback, also those that a plan already has worked in. Such a round is done, and the input says so.
 
-- A ready specification or design makes all rounds done that its run got, if one of them is a comment on a specification or a design. Answers and feedback about a PR alone make nothing done.
+- A ready specification or design makes all rounds done that its run got, if one of them is a comment on a specification or a design. Answers and feedback about a PR alone make nothing done. A comment is on a plan if a text is saved at its start step or later, whichever roles are configured.
 - A round is done only while a text that made it done is saved. The queue keeps the number of rounds with each text, and rounds are only added at the end, so one number for each text is enough.
 - The directions of done rounds are not carried out again. Where they differ from the plan, the plan counts, also a design that differs from the specification because of them. A direction about something that the plan does not mention still applies.
-- Open rounds count more than the task, the plan and the done rounds.
+- Open rounds count more than the task, the plan and the done rounds. The review judges by the same order as the engineer.
 
 ## Options
 

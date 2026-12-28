@@ -743,7 +743,9 @@ def test_answer_from_analyze_without_planners(
     task = world.task()
     assert task.fresh and task.state == "analyze"
     assert (task.spec, task.design, task.branch) == (None, None, None)
-    assert task.owner_history == (OwnerFeedback(text=answer, note=failed_checks.note),)
+    # The answer is a comment on the saved plan, also while nobody can read it.
+    entry = OwnerFeedback(text=answer, note=failed_checks.note, corrects="analyze")
+    assert task.owner_history == (entry,)
 
     world.restart()
     calls = len(world.agents.calls)

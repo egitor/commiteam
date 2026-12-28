@@ -193,31 +193,26 @@ def test_done_rounds_follow_the_saved_texts(
 
 
 @pytest.mark.parametrize(
-    ("changes", "step", "configured", "expected"),
+    ("changes", "step", "expected"),
     [
-        (SAVED_TEXTS, "design", {"architect": "a"}, "design"),
-        (SAVED_TEXTS, "analyze", {"analyst": "a"}, "analyze"),
-        # The architect reads a comment to a missing analyst about its design.
-        ({"design": "d"}, "analyze", {"architect": "a"}, "analyze"),
-        (SAVED_TEXTS, "analyze", {}, None),
-        (SAVED_TEXTS, "design", {"analyst": "a"}, None),
+        (SAVED_TEXTS, "design", "design"),
+        (SAVED_TEXTS, "analyze", "analyze"),
+        # A comment to analyze is also about the design that it drops.
+        ({"design": "d"}, "analyze", "analyze"),
         # No plan to comment on: an answer to questions.
-        ({}, "analyze", {"analyst": "a", "architect": "a"}, None),
-        ({"spec": "s"}, "design", {"architect": "a"}, None),
-        (SAVED_TEXTS, "implement", {"analyst": "a", "architect": "a"}, None),
+        ({}, "analyze", None),
+        ({"spec": "s"}, "design", None),
+        (SAVED_TEXTS, "implement", None),
         # A comment about a text that already waits adds to the first request.
-        (SAVED_TEXTS | {"state": "needs_owner"}, "design", {"architect": "a"}, None),
+        (SAVED_TEXTS | {"state": "needs_owner"}, "design", None),
     ],
 )
 def test_mark_of_a_comment_on_a_plan(
-    changes: dict[str, Any],
-    step: State,
-    configured: dict[str, str],
-    expected: str | None,
+    changes: dict[str, Any], step: State, expected: str | None
 ) -> None:
     stopped = {"state": "needs_owner", "resume": "implement"}
     if changes.get("state") == "needs_owner":
         stopped["resume"] = "design"
     task = plain_task(**(changes | stopped))
 
-    assert comment_mark(task, step, roles(**configured)) == expected
+    assert comment_mark(task, step) == expected

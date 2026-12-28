@@ -769,6 +769,30 @@ def test_a_comment_from_analyze_is_done_after_the_new_plan(
     assert_all_done(approve_and_build(world, command), 1)
 
 
+def test_a_comment_stays_one_when_its_planner_is_removed(
+    waiting: Task, world: World, command: Owner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world.save_config(architect=None)
+    world.save_config_with(max_attempts=1)
+    world.restart()
+    comment(command, monkeypatch, COMMENT)
+    world.steps(1)  # The step design has no role.
+    world.agents.add("engineer")
+    world.agents.add("check", "failed", "test_zero failed")
+    world.steps(2)
+    [engineer] = [text for role, text, _ in world.agents.calls if role == "engineer"]
+    assert round_headings(engineer) == ["Round 1 of 1"]
+
+    assert command("retry", "1", "--from", "analyze")[0] == 0
+    world.agents.add("analyst", summary=NEW_SPEC)
+    world.steps(2)
+    world.agents.good()
+    world.steps(3)
+
+    engineer, _, reviewer = prompts(world, 3)
+    assert_all_done([engineer, reviewer], 1)
+
+
 def test_a_send_back_after_the_corrected_plan_is_open(
     world: World, command: Owner, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -802,4 +826,4 @@ def test_a_send_back_after_the_corrected_plan_is_open(
         ]
         assert "Open rounds count more than the task, the plan" in text
     assert "do what the maintainer asks in the open rounds of" in engineer
-    assert "code that follows the conflicting plan is a finding" in reviewer
+    assert "against an open round that counts is a finding" in reviewer

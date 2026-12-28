@@ -497,18 +497,45 @@ def test_done_design_counts_more_than_the_specification() -> None:
         "If a done round changed the design and the specification still says "
         "otherwise, the design counts."
     ) in rules_of(engineer)[0]
-    assert f"A direction of a done round {omitted} still applies" in engineer
+    assert (
+        f"a direction of a done round {omitted}. It still applies, and it counts "
+        "more than the task."
+    ) in rules_of(engineer)[0]
     rule, review_rule = rules_of(reviewer)
     assert rule == rules_of(engineer)[0]
-    for part in (
-        "Code that follows the present plan is not a finding because of a done round.",
-        "Where the design differs from the specification because of a done round, "
-        "code that follows the design is right.",
-        f"Code that ignores a direction of a done round {omitted} is a finding.",
-        "code that follows the open round is right, and code that follows the "
-        "conflicting plan is a finding.",
-    ):
-        assert part in review_rule
+    assert (
+        "code that follows the present plan is not a finding because of a done round."
+    ) in review_rule
+
+
+def test_directly_conflicting_directions_have_one_order() -> None:
+    history = (
+        OwnerFeedback(text="Use tabs.", corrects="design"),
+        OwnerFeedback(text="Use spaces instead.", pull=7),
+    )
+    _, _, engineer, reviewer = inputs(
+        **PLAN_TEXTS, design_rounds=1, owner_history=history
+    )
+
+    rule, review_rule = rules_of(reviewer)
+    assert rule == rules_of(engineer)[0]
+    # The open round comes before the plan and before what the plan omits.
+    order = [
+        "First, the open rounds.",
+        "Second, the present plan.",
+        "If a done round changed the design",
+        "Third, a direction of a done round about something that the plan does not",
+        "Where two such directions conflict, the later round counts.",
+    ]
+    places = [rule.index(part) for part in order]
+    assert places == sorted(places)
+    # The review has no order of its own that could differ: it judges by that one.
+    assert (
+        "First decide what counts, by the order in the section "
+        '"Feedback, written by the maintainer" above.'
+    ) in review_rule
+    assert "Code that goes against what counts is a finding." in review_rule
+    assert "against an open round that counts is a finding." in review_rule
 
 
 @pytest.mark.parametrize(
@@ -522,7 +549,6 @@ def test_only_present_texts_are_named(values: dict[str, Any], plan: str) -> None
     for text in inputs(**values, owner_history=MIXED[:2]):
         assert f"worked into the plan, which is the {plan} above." in text
         assert "the design counts" not in text
-        assert "code that follows the design is right" not in text
 
 
 @pytest.mark.parametrize(

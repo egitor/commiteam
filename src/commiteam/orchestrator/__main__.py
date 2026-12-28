@@ -889,7 +889,7 @@ def _restart(
         changes["feedback"] = None
     entry = None
     if answer is not None:
-        corrects = comment_mark(task, step, workflow) if explicit else None
+        corrects = comment_mark(task, step) if explicit else None
         entry = OwnerFeedback(text=answer, note=task.note, corrects=corrects)
     if not store.send_back(
         task,

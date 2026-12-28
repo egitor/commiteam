@@ -37,20 +37,24 @@ REVIEW_RULE = (
     "code that follows the feedback is right, "
     "and code that follows the conflicting specification or design is a finding."
 )
-# These take the place of the two rules above when some rounds are done.
+# These take the place of the two rules above when some rounds are done. The order of
+# priority stands only in the first one, so the reviewer cannot get two that differ.
 DONE_RULE = (
     "The maintainer wrote the rounds below after the task, the oldest first. "
     "The heading of each round says if it is done or open. "
     "The directions of done rounds are already worked into the plan, which is "
     "{plan} above. Do not carry them out again. "
-    "Where a done round and the present plan differ, the plan counts. "
-    "A direction of a done round about something that the plan does not mention "
-    "still applies, and it counts more than the task. "
-    "For such directions, the later round counts. "
-    "{design_first}"
+    "Where directions conflict, this order says what counts. "
+    "First, the open rounds. "
     "Open rounds count more than the task, the plan and the done rounds. "
     "Where two open rounds conflict, the later round counts. "
-    "Directions of earlier open rounds that do not conflict still apply."
+    "Second, the present plan. "
+    "Where a done round and the present plan differ, the plan counts. "
+    "{design_first}"
+    "Third, a direction of a done round about something that the plan does not "
+    "mention. It still applies, and it counts more than the task. "
+    "Where two such directions conflict, the later round counts. "
+    "Directions that do not conflict still apply."
 )
 DESIGN_FIRST = (
     "If a done round changed the design and the specification still says otherwise, "
@@ -58,17 +62,13 @@ DESIGN_FIRST = (
 )
 DONE_REVIEW_RULE = (
     "Review the code against the feedback of the maintainer by this rule. "
-    "Code that follows the present plan is not a finding because of a done round. "
-    "{design_first}"
-    "Code that ignores a direction of a done round about something that the plan "
-    "does not mention is a finding. "
-    "Where an open round conflicts with the plan or a done round, "
-    "code that follows the open round is right, "
-    "and code that follows the conflicting plan is a finding."
-)
-DESIGN_FIRST_IN_REVIEW = (
-    "Where the design differs from the specification because of a done round, "
-    "code that follows the design is right. "
+    "First decide what counts, by the order in the section "
+    '"Feedback, written by the maintainer" above. '
+    "Code that follows what counts is right, also where it differs from the task, "
+    "the specification, the design or a round that counts less. "
+    "Code that goes against what counts is a finding. "
+    "So code that follows the present plan is not a finding because of a done round. "
+    "Code that follows the plan against an open round that counts is a finding."
 )
 COMMIT_RULE = (
     "When the platform merges the PR, the message of the last commit of the engineer "
@@ -187,13 +187,6 @@ def _owner_rule(task: Task) -> str:
         plan=" and ".join(name for name, text in texts.items() if text),
         design_first=DESIGN_FIRST if task.spec and task.design else "",
     )
-
-
-def _review_rule(task: Task) -> str:
-    if not done_rounds(task):
-        return REVIEW_RULE
-    design_first = DESIGN_FIRST_IN_REVIEW if task.spec and task.design else ""
-    return DONE_REVIEW_RULE.format(design_first=design_first)
 
 
 def _round_state(number: int, done: int) -> str:
@@ -411,7 +404,8 @@ def _reviewer_text(
 ) -> str:
     rule = ""
     if task.owner_history:
-        rule = f"\n\n# Rule for the review, from the platform\n\n{_review_rule(task)}"
+        review = DONE_REVIEW_RULE if done_rounds(task) else REVIEW_RULE
+        rule = f"\n\n# Rule for the review, from the platform\n\n{review}"
     work = work_commit(task, task.head_sha)
     rule += f"\n\n{_summary_text(author, work)}"
     if conflicts:

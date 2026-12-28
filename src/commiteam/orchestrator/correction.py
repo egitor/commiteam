@@ -59,18 +59,17 @@ def request_mark(task: Task, step: State) -> State | None:
     return None if pending(task) == step else step
 
 
-def comment_mark(task: Task, step: State, workflow: Workflow) -> State | None:
+def comment_mark(task: Task, step: State) -> State | None:
     """The mark of the feedback of `answer --from step`. It is a comment on a plan if
-    a text is saved at step or later and a role there can read it, also another role
-    than the one that wrote the text. task: before the restart."""
-    planners = [
-        planner
+    a text is saved at step or later. The configured roles do not matter: a planner
+    can get the comment later, also when the text is dropped. task: before the
+    restart."""
+    saved = any(
+        getattr(task, planner.field)
         for at, planner in PLANNERS.items()
         if ORDER.index(at) >= ORDER.index(step)
-    ]
-    saved = any(getattr(task, planner.field) for planner in planners)
-    read = any(getattr(workflow, planner.role) for planner in planners)
-    return request_mark(task, step) if saved and read else None
+    )
+    return request_mark(task, step) if saved else None
 
 
 def covered_rounds(task: Task) -> int:

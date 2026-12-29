@@ -1,6 +1,7 @@
 """The step from the push to the merge. It decides what reaches the base branch."""
 
 import logging
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -52,6 +53,14 @@ from commiteam.runner.process import RunError
 
 # GitHub refuses a longer title (256).
 TITLE_LENGTH = 200
+
+# GitHub reads this in a commit title as an order to close an issue. The ASCII flag
+# is only for the word: a letter of any alphabet before it makes it a part of another
+# word, but the word itself has only English letters.
+_CLOSING_FORM = re.compile(
+    r"(?<!\w)(?ai:(close[sd]?|fix(?:es|ed)?|resolve[sd]?)(:?) )"
+    r"((?:[A-Za-z0-9-]+/[A-Za-z0-9._-]+)?#[0-9]+)"
+)
 
 # The commit of an open PR: the new one of the task, the one that the platform put
 # there before, or a commit of somebody else.
@@ -129,6 +138,27 @@ def confirms(before: Pull, answer: Pull, body: str) -> bool:
     if (answer.head, answer.base) != (before.head, before.base):
         return True
     return describes(answer, body)
+
+
+def pull_title(title: str) -> str:
+    """The title of the PR: the title of the task, cut, and without closing forms."""
+    # Cut first: the rule is about the text that GitHub gets.
+    return _without_closing_forms(title[:TITLE_LENGTH])
+
+
+def merged_title(title: str, pull: int) -> str:
+    """The title of the merged commit. title: the title of the task."""
+    return f"{pull_title(title)} (#{pull})"
+
+
+def _without_closing_forms(title: str) -> str:
+    """The title with the number of each closing form in brackets."""
+    # Again until nothing changes: in "fix #1fix #2" the second word is a form only
+    # after the first change puts a bracket before it.
+    changed = 1
+    while changed:
+        title, changed = _CLOSING_FORM.subn(r"\1\2 (\3)", title)
+    return title
 
 
 def merged_text(message: str, title: str, co_authors: list[str]) -> str:
@@ -408,7 +438,7 @@ class Publisher:
         say(task, f"pushed commit {commit[:12]} to {branch}")
         if self.end.cancelled(task):
             return None
-        title = task.title[:TITLE_LENGTH]
+        title = pull_title(task.title)
         try:
             body = self._pull_body(task, check, approval, protected)
         except RunError as error:
@@ -469,7 +499,7 @@ class Publisher:
         if protected := self.open_pull.protected(task, _base(task), commit):
             self._wait_for_owner(task, _protected_note(protected))
             return
-        title = f"{task.title[:TITLE_LENGTH]} (#{task.pull})"
+        title = merged_title(task.title, task.pull)
         result = self.github.merge(
             task.pull,
             commit,

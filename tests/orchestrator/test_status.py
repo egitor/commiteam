@@ -177,3 +177,18 @@ def test_status_without_usable_roles_has_no_subscription_lines(
     warning, task = status.splitlines()
     assert warning.startswith("Configuration: the roles cannot be used")
     assert task == "1 | analyze | failed attempts 0 | Add zero"
+
+
+def test_title_is_printed_without_control_characters(
+    world: World, command: Callable[..., tuple[int, str]]
+) -> None:
+    title = "Fixes #42: \x1b[31mred\x1b[0m\u202e total"
+    world.store.add(title, "Text")
+    shown = "Fixes #42: [31mred[0m total"
+
+    for _ in range(2):
+        status = command("status")[1]
+        assert status.endswith(f"1 | analyze | failed attempts 0 | {shown}\n")
+        assert command("timeline", "1")[1].splitlines()[0] == f"Task 1: {shown}"
+    assert command("show", "1")[1].splitlines()[0] == f"Task 1: {shown}"
+    assert world.task().title == title

@@ -79,6 +79,7 @@ from commiteam.orchestrator.revision import command_refusal
 from commiteam.orchestrator.secret_store import SecretSource
 from commiteam.orchestrator.show import (
     MAY_CHANGE_PROTECTED,
+    _value,
     queue_mark,
     task_text,
 )
@@ -87,6 +88,7 @@ from commiteam.orchestrator.store import (
     FINISHED,
     ORDER,
     WAITS_OWNER,
+    Event,
     OwnerFeedback,
     QueueError,
     SqliteStore,
@@ -422,7 +424,11 @@ def _show(args: argparse.Namespace, config: Config, state_dir: Path) -> None:
 
 
 def _show_timeline(args: argparse.Namespace, config: Config, store: Store) -> None:
-    _timeline(store, args.id)
+    try:
+        events = store.timeline(args.id)
+    except KeyError:
+        raise _no_task(args.id) from None
+    _timeline(store.get(args.id), events)
 
 
 def _show_digest(args: argparse.Namespace, config: Config, store: Store) -> None:
@@ -567,7 +573,8 @@ def _usable_roles(config: Config, config_file: Path) -> dict[str, Role] | None:
 
 
 def _line(task: Task, now: datetime, wait: str | None) -> str:
-    parts = [f"{task.id}", task.state, f"failed attempts {task.attempt}", task.title]
+    attempts = f"failed attempts {task.attempt}"
+    parts = [f"{task.id}", task.state, attempts, _value(task.title)]
     if task.issue is not None:
         parts.append(f"Issue #{task.issue}")
     if task.allow_protected:
@@ -608,12 +615,8 @@ def _digest(
     print(week_digest(store, start, now, wait_text, present), end="")
 
 
-def _timeline(store: Store, id: int) -> None:
-    try:
-        events = store.timeline(id)
-    except KeyError:
-        raise _no_task(id) from None
-    print(f"Task {id}: {store.get(id).title}")
+def _timeline(task: Task, events: list[Event]) -> None:
+    print(f"Task {task.id}: {_value(task.title)}")
     for index, event in enumerate(events, start=1):
         after = events[index] if index < len(events) else None
         if after is None:

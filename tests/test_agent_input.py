@@ -468,8 +468,9 @@ def test_done_and_open_rounds_reach_every_role() -> None:
             "is the specification and the design above. Do not carry them out again."
         ) in rule
         assert (
-            "Where a done round and the present plan differ, the plan counts." in rule
-        )
+            "On the points that a done round is about, the present plan counts more "
+            "than this round and more than the task"
+        ) in rule
         assert (
             "Open rounds count more than the task, the plan and the done rounds."
         ) in rule
@@ -491,51 +492,60 @@ def test_done_design_counts_more_than_the_specification() -> None:
     _, _, engineer, reviewer = inputs(
         **PLAN_TEXTS, design_rounds=2, owner_history=MIXED[:2]
     )
-    omitted = "about something that the plan does not mention"
 
     assert (
-        "If a done round changed the design and the specification still says "
-        "otherwise, the design counts."
+        "On the points where a done round changed the design, the design also "
+        "counts more than the specification."
     ) in rules_of(engineer)[0]
     assert (
-        f"a direction of a done round {omitted}. It still applies, and it counts "
-        "more than the task."
+        "A direction of a done round about something that the plan does not mention "
+        "still applies, and it counts more than the task."
     ) in rules_of(engineer)[0]
     rule, review_rule = rules_of(reviewer)
     assert rule == rules_of(engineer)[0]
     assert (
-        "code that follows the present plan is not a finding because of a done round."
+        "Where a done round and the present plan differ, code that follows the plan "
+        "is not a finding because of that round."
     ) in review_rule
 
 
-def test_directly_conflicting_directions_have_one_order() -> None:
-    history = (
-        OwnerFeedback(text="Use tabs.", corrects="design"),
-        OwnerFeedback(text="Use spaces instead.", pull=7),
+def test_the_plan_has_priority_only_on_the_points_of_done_rounds() -> None:
+    # The comment is not about CSV export, so nothing may rank the design there.
+    # Written out: one more sentence could give the plan priority everywhere.
+    rule = (
+        "The maintainer wrote the rounds below after the task, the oldest first. "
+        "The heading of each round says if it is done or open. "
+        "The directions of done rounds are already worked into the plan, which is "
+        "the design above. Do not carry them out again. "
+        "On the points that a done round is about, the present plan counts more than "
+        "this round and more than the task, unless an open round says something else. "
+        "A done round gives the plan no priority on other points. "
+        "A direction of a done round about something that the plan does not mention "
+        "still applies, and it counts more than the task. "
+        "Where two such directions conflict, the later round counts. "
+        "Open rounds count more than the task, the plan and the done rounds. "
+        "Where two open rounds conflict, the later round counts. "
+        "Directions of earlier open rounds that do not conflict still apply."
     )
-    _, _, engineer, reviewer = inputs(
-        **PLAN_TEXTS, design_rounds=1, owner_history=history
+    review_rule = (
+        "Review the code against the feedback of the maintainer by the rules at the "
+        'start of the section "Feedback, written by the maintainer" above. '
+        "They are the same for the engineer and for you. "
+        "Code that goes against a direction of the feedback that counts by these "
+        "rules is a finding, also where it follows the plan. "
+        "Code that follows such a direction is right. "
+        "Where a done round and the present plan differ, code that follows the plan "
+        "is not a finding because of that round."
+    )
+    *_, engineer, reviewer = inputs(
+        text="Keep CSV export.",
+        design="Remove CSV export. Use name b.",
+        design_rounds=1,
+        owner_history=(OwnerFeedback(text="Rename a to b.", corrects="design"),),
     )
 
-    rule, review_rule = rules_of(reviewer)
-    assert rule == rules_of(engineer)[0]
-    # The open round comes before the plan and before what the plan omits.
-    order = [
-        "First, the open rounds.",
-        "Second, the present plan.",
-        "If a done round changed the design",
-        "Third, a direction of a done round about something that the plan does not",
-        "Where two such directions conflict, the later round counts.",
-    ]
-    places = [rule.index(part) for part in order]
-    assert places == sorted(places)
-    # The review has no order of its own that could differ: it judges by that one.
-    assert (
-        "First decide what counts, by the order in the section "
-        '"Feedback, written by the maintainer" above.'
-    ) in review_rule
-    assert "Code that goes against what counts is a finding." in review_rule
-    assert "against an open round that counts is a finding." in review_rule
+    assert rules_of(engineer) == [rule]
+    assert rules_of(reviewer) == [rule, review_rule]
 
 
 @pytest.mark.parametrize(
@@ -548,7 +558,7 @@ def test_directly_conflicting_directions_have_one_order() -> None:
 def test_only_present_texts_are_named(values: dict[str, Any], plan: str) -> None:
     for text in inputs(**values, owner_history=MIXED[:2]):
         assert f"worked into the plan, which is the {plan} above." in text
-        assert "the design counts" not in text
+        assert "counts more than the specification" not in text
 
 
 @pytest.mark.parametrize(

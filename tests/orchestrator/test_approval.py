@@ -695,7 +695,7 @@ def test_no_finished_comment_is_carried_out_again(
     for text in (engineer, reviewer):
         assert quote("Change b.py.") in text and quote("Remove point 3.") in text
         assert "Do not carry them out again." in text
-    assert "not a finding because of a done round" in reviewer
+    assert "is not a finding because of that round" in reviewer
 
 
 def test_an_answer_before_the_comment_is_done_with_it(
@@ -826,4 +826,4 @@ def test_a_send_back_after_the_corrected_plan_is_open(
         ]
         assert "Open rounds count more than the task, the plan" in text
     assert "do what the maintainer asks in the open rounds of" in engineer
-    assert "against an open round that counts is a finding" in reviewer
+    assert "direction of the feedback that counts by these rules" in reviewer

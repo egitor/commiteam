@@ -37,38 +37,38 @@ REVIEW_RULE = (
     "code that follows the feedback is right, "
     "and code that follows the conflicting specification or design is a finding."
 )
-# These take the place of the two rules above when some rounds are done. The order of
-# priority stands only in the first one, so the reviewer cannot get two that differ.
+# These take the place of the two rules above when some rounds are done. The plan gets
+# priority only on the points of done rounds: agents write it, and it can be wrong. The
+# review rule has no priorities of its own, so they cannot differ from the engineer's.
 DONE_RULE = (
     "The maintainer wrote the rounds below after the task, the oldest first. "
     "The heading of each round says if it is done or open. "
     "The directions of done rounds are already worked into the plan, which is "
     "{plan} above. Do not carry them out again. "
-    "Where directions conflict, this order says what counts. "
-    "First, the open rounds. "
+    "On the points that a done round is about, the present plan counts more than "
+    "this round and more than the task, unless an open round says something else. "
+    "{design_first}"
+    "A done round gives the plan no priority on other points. "
+    "A direction of a done round about something that the plan does not mention "
+    "still applies, and it counts more than the task. "
+    "Where two such directions conflict, the later round counts. "
     "Open rounds count more than the task, the plan and the done rounds. "
     "Where two open rounds conflict, the later round counts. "
-    "Second, the present plan. "
-    "Where a done round and the present plan differ, the plan counts. "
-    "{design_first}"
-    "Third, a direction of a done round about something that the plan does not "
-    "mention. It still applies, and it counts more than the task. "
-    "Where two such directions conflict, the later round counts. "
-    "Directions that do not conflict still apply."
+    "Directions of earlier open rounds that do not conflict still apply."
 )
 DESIGN_FIRST = (
-    "If a done round changed the design and the specification still says otherwise, "
-    "the design counts. "
+    "On the points where a done round changed the design, the design also counts "
+    "more than the specification. "
 )
 DONE_REVIEW_RULE = (
-    "Review the code against the feedback of the maintainer by this rule. "
-    "First decide what counts, by the order in the section "
-    '"Feedback, written by the maintainer" above. '
-    "Code that follows what counts is right, also where it differs from the task, "
-    "the specification, the design or a round that counts less. "
-    "Code that goes against what counts is a finding. "
-    "So code that follows the present plan is not a finding because of a done round. "
-    "Code that follows the plan against an open round that counts is a finding."
+    "Review the code against the feedback of the maintainer by the rules at the "
+    'start of the section "Feedback, written by the maintainer" above. '
+    "They are the same for the engineer and for you. "
+    "Code that goes against a direction of the feedback that counts by these rules "
+    "is a finding, also where it follows the plan. "
+    "Code that follows such a direction is right. "
+    "Where a done round and the present plan differ, code that follows the plan is "
+    "not a finding because of that round."
 )
 COMMIT_RULE = (
     "When the platform merges the PR, the message of the last commit of the engineer "

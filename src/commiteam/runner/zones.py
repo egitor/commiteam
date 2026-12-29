@@ -12,7 +12,8 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 # the packages of the sandbox image.
 CLOSED = (
     *("AGENTS.md", "AGENTS.override.md", "CLAUDE.md", "CLAUDE.local.md"),
-    *(".agents", ".claude", ".codex", ".github", "uv.lock"),
+    *(".agents", ".claude", ".codex", "uv.lock"),
+    *(".github", ".gitlab", ".gitlab-ci.yml"),
 )
 _CLOSED_NAMES = {name.casefold() for name in CLOSED}
 

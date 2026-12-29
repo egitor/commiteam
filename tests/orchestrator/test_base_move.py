@@ -13,6 +13,7 @@ from commiteam.runner.process import RunError
 
 from .world import (
     CHANGES,
+    CO_AUTHORS,
     NO_SHARES,
     PULL_BRANCH,
     START,
@@ -115,7 +116,7 @@ def test_base_moved_with_a_pull(world: World, lost: str) -> None:
     assert world.github.merges[0][:2] == (1, task.head_sha)
     assert sum(role == "engineer" for role, _, _ in world.agents.calls) == 1
     # Not the message of the merge commit of the platform.
-    assert world.github.merge_texts == ["run-3"]
+    assert world.github.merge_texts == [f"run-3\n\n{CO_AUTHORS}"]
     body = world.github.pulls[1]["body"]
     assert_described(world)
     assert f"This text describes commit `{task.head_sha}`." in body

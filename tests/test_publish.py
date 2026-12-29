@@ -422,7 +422,7 @@ TWO_AUTHORS = "CO-AUTHORED-BY: A <a@x>\nCo-authored-by: B <b@x>"
         (f"T\n\nOne\n\nTwo\n\n{TRAILER}\n", f"One\n\nTwo\n\n{TRAILER}"),
         ("T\n", "T"),
         (f"T\n\n{TRAILER}\n", f"T\n\n{TRAILER}"),
-        (f"{ONLY_A_TITLE}\n\n{CLAUDE}\n", f"{ONLY_A_TITLE}\n\n{CLAUDE}"),
+        (f"{ONLY_A_TITLE}\n\n{CLAUDE}\n", ONLY_A_TITLE),
         (f"T\n\n{TWO_AUTHORS}\n", f"T\n\n{TWO_AUTHORS}"),
         ("T\nco-authored-by: A <a@x>", "T\n\nco-authored-by: A <a@x>"),
         ("T\n\nSigned-off-by: A <a@x>\n", "Signed-off-by: A <a@x>"),
@@ -450,7 +450,43 @@ TWO_AUTHORS = "CO-AUTHORED-BY: A <a@x>\nCo-authored-by: B <b@x>"
     ],
 )
 def test_merged_text(message: str, text: str) -> None:
-    assert merged_text(message, "Title (#1)") == text
+    assert merged_text(message, "Title (#1)", []) == text
+
+
+OPUS = "Co-Authored-By: Claude (claude-opus-5-6) <noreply@anthropic.com>"
+ASTRA = "Co-Authored-By: Codex (gpt-6.3-astra) <noreply@openai.com>"
+BLOCK = f"{ASTRA}\n{OPUS}"
+
+
+@pytest.mark.parametrize(
+    ("message", "text"),
+    [
+        ("T\n", f"T\n\n{BLOCK}"),
+        ("", f"Title (#1)\n\n{BLOCK}"),
+        ("T\n\n  One\n\nTwo\n", f"  One\n\nTwo\n\n{BLOCK}"),
+        (f"{ONLY_A_TITLE}\n\n{CLAUDE}\n", f"{ONLY_A_TITLE}\n\n{BLOCK}"),
+        (f"T\n\nBody\n\n{CLAUDE}\n{TRAILER}\n", f"Body\n\n{TRAILER}\n{BLOCK}"),
+        (
+            "T\n\nBody\nco-AUTHORED-by: Codex <noreply@openai.com>  \n",
+            f"Body\n\n{BLOCK}",
+        ),
+        (
+            "T\n\nBody\n\nCO-AUTHORED-BY: A <a@x>\n\nCo-authored-by: B <b@x>\n",
+            f"Body\n\n{TWO_AUTHORS}\n{BLOCK}",
+        ),
+    ],
+    ids=[
+        "title-only",
+        "empty",
+        "body",
+        "title-and-own-line",
+        "own-line-and-person",
+        "other-case-and-spaces",
+        "persons-with-empty-line",
+    ],
+)
+def test_merged_text_ends_with_one_block(message: str, text: str) -> None:
+    assert merged_text(message, "Title (#1)", [ASTRA, OPUS]) == text
 
 
 def approval_of(commit: str) -> Artifact:

@@ -40,7 +40,7 @@ from commiteam.orchestrator.conflicts import (
     _only_empty_commit,
     open_conflict,
 )
-from commiteam.orchestrator.correction import request_round
+from commiteam.orchestrator.correction import covered_rounds, request_round
 from commiteam.orchestrator.digest import write_due
 from commiteam.orchestrator.early_end import (
     ends_without_agent,
@@ -543,6 +543,7 @@ class Orchestrator:
                 cause="done",
                 state="design",
                 spec=answer.spec,
+                spec_rounds=covered_rounds(task),
                 feedback=None,
             )
         else:
@@ -585,6 +586,7 @@ class Orchestrator:
                 cause="done",
                 attempt=0,
                 design=answer.design,
+                design_rounds=covered_rounds(task),
                 # flow is from before the run: the setting counts from the next step.
                 **ready_design_changes(flow.approve_plan, task.spec),
             )

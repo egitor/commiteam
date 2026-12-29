@@ -31,6 +31,7 @@ from .world import (
     Crash,
     World,
     quote,
+    round_headings,
 )
 
 # The plan
@@ -351,6 +352,10 @@ def test_analyst_removed_after_a_bad_spec(world: World) -> None:
 
 def test_crash_after_a_step_of_the_plan(world: World) -> None:
     world.add()
+    # A comment on a plan, so the saved texts make it done.
+    comment = OwnerFeedback(text="Keep it small.", corrects="design")
+    assert world.store.update(world.task(), state="needs_owner")
+    assert world.store.send_back(world.task(), comment, state="analyze")
     world.agents.plan()
     world.agents.good()
     world.steps(2)
@@ -367,6 +372,8 @@ def test_crash_after_a_step_of_the_plan(world: World) -> None:
     assert (task.spec, task.design) == ("Zero is valid.", "Change a.py.")
     roles = [role for role, _, _ in world.agents.calls]
     assert roles == ["analyst", "architect", "engineer", "check", "reviewer"]
+    engineer = world.agents.calls[2][1]
+    assert round_headings(engineer) == ["Round 1 of 1, done"]
 
 
 SPEC_FAULTS = [

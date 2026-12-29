@@ -182,6 +182,8 @@ def task(state: State) -> Task:
         "platform_commits": (),
         "plan_ready": False,
         "owner_history": (),
+        "spec_rounds": 0,
+        "design_rounds": 0,
         "manual_merge": False,
         "created_at": NOW,
         "updated_at": NOW,

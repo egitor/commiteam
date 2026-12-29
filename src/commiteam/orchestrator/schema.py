@@ -33,6 +33,8 @@ CREATE TABLE IF NOT EXISTS tasks (
     waits_for INTEGER,
     platform_commits TEXT NOT NULL DEFAULT '[]',
     plan_ready INTEGER NOT NULL DEFAULT 0,
+    spec_rounds INTEGER NOT NULL DEFAULT 0,
+    design_rounds INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
@@ -116,6 +118,9 @@ ADDED_COLUMNS = (
     AddedColumn("tasks", "platform_commits", "TEXT NOT NULL DEFAULT '[]'"),
     # 0: no stop of an older queue can be approved.
     AddedColumn("tasks", "plan_ready", "INTEGER NOT NULL DEFAULT 0"),
+    # 0: the corrections of an older queue do not count as done.
+    AddedColumn("tasks", "spec_rounds", "INTEGER NOT NULL DEFAULT 0"),
+    AddedColumn("tasks", "design_rounds", "INTEGER NOT NULL DEFAULT 0"),
 )
 
 

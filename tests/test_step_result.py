@@ -28,6 +28,8 @@ def task(not_before: datetime | None = LATER) -> Task:
         "platform_commits": (),
         "plan_ready": False,
         "owner_history": (),
+        "spec_rounds": 0,
+        "design_rounds": 0,
         "manual_merge": False,
         "not_before": not_before,
         "created_at": NOW,

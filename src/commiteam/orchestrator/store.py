@@ -86,7 +86,7 @@ MAX_NUMBER = 2**63 - 1
 # Raise the format when an older version cannot use the queue, and add the upgrade
 # in schema.py.
 # Keep recognizing older unversioned schemas so copies have the right format number.
-FORMAT = 13
+FORMAT = 14
 # Loops from older versions use this name.
 LOOP_LOCK = "orchestrator.lock"
 log = logging.getLogger(__name__)
@@ -100,8 +100,9 @@ class OwnerFeedback(BaseModel):
     text: str
     pull: int | None = None
     note: str | None = None
-    # The planning step whose saved text this round asked to correct. A later plain
-    # answer looks the same in the timeline, so only this tells the two apart.
+    # The planning step to which a comment on a saved plan went. It can be set
+    # although the role of that step is missing. A later plain answer looks the same
+    # in the timeline, so only this tells the two apart.
     corrects: State | None = None
 
 
@@ -164,6 +165,10 @@ class Task(BaseModel):
     # The texts of the analyst and of the architect.
     spec: str | None
     design: str | None
+    # How many rounds of owner_history the saved text has worked in. It counts only
+    # while that text is saved, so no drop of a text has to reset it.
+    spec_rounds: int = 0
+    design_rounds: int = 0
     # The architect returned this design, and it waits for the approval of the
     # maintainer. It counts only in needs_owner.
     plan_ready: bool
@@ -1135,7 +1140,8 @@ def _format(connection: sqlite3.Connection) -> int | None:
         fields = set(columns.split(","))
         if Task.model_fields.keys() <= fields and timeline:
             return FORMAT
-        known = Task.model_fields.keys() - {"platform_commits", "plan_ready"}
+        later = {"platform_commits", "plan_ready", "spec_rounds", "design_rounds"}
+        known = Task.model_fields.keys() - later
         if known <= fields and timeline:
             return 7
         if known - {"waits_for"} <= fields and timeline:

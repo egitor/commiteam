@@ -27,7 +27,7 @@ from commiteam.orchestrator.configuration import (
     load_roles,
     read_config,
 )
-from commiteam.orchestrator.correction import can_correct, request_mark
+from commiteam.orchestrator.correction import can_correct, comment_mark
 from commiteam.orchestrator.digest import (
     SENT_BACK,
     Present,
@@ -889,7 +889,7 @@ def _restart(
         changes["feedback"] = None
     entry = None
     if answer is not None:
-        corrects = request_mark(task, step) if correct else None
+        corrects = comment_mark(task, step) if explicit else None
         entry = OwnerFeedback(text=answer, note=task.note, corrects=corrects)
     if not store.send_back(
         task,

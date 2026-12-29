@@ -44,6 +44,7 @@ from .world import (
     needs_owner_with_a_pull,
     quote,
     raising,
+    round_headings,
     say,
     use_github,
 )
@@ -337,13 +338,13 @@ def answer_with(
     return output
 
 
-def correction(name: str, number: int) -> str:
+def correction(name: str, number: int, required: str = "the feedback requires") -> str:
     # Written out here: the promise is what the role reads, not the template.
     return (
         f"\n\n# Correction of your earlier {name}, from the platform\n\n"
         f"The {name} above is your own earlier text. The maintainer read it and "
         f"commented on it in round {number} of the feedback above. If there are later "
-        "rounds, they count too. Change only what the feedback requires and keep all "
+        f"rounds, they count too. Change only what {required} and keep all "
         f"other parts as they are. Return the whole corrected {name} in your usual "
         "answer, not only the changes: it replaces the earlier one. If you cannot do "
         "this, your other usual answer is still possible."
@@ -395,7 +396,8 @@ def test_answer_gives_the_architect_its_design(
 
     prompt = world.agents.calls[-1][1]
     assert quote(NEW_DESIGN) in prompt and OLD_DESIGN not in prompt
-    assert prompt.endswith(correction("design", 2))
+    # The first comment is done, so it asks for no change any more.
+    assert prompt.endswith(correction("design", 2, "the open rounds require"))
 
 
 def test_answer_gives_the_analyst_its_specification(
@@ -507,6 +509,15 @@ def test_next_answer_goes_on_with_the_correction(
     assert quote(OLD_SPEC) in prompt
     assert quote(COMMENT) in prompt and quote("The first one.") in prompt
     assert prompt.endswith(correction("specification", 1))
+    assert round_headings(prompt) == ["Round 1 of 2", "Round 2 of 2"]
+
+    world.agents.add("architect", summary=NEW_DESIGN_ANSWER)
+    world.steps(1)
+
+    assert round_headings(world.agents.calls[-1][1]) == [
+        "Round 1 of 2, done",
+        "Round 2 of 2, done",
+    ]
 
 
 def test_correction_after_a_refusal_names_its_own_round(
@@ -530,6 +541,28 @@ def test_correction_after_a_refusal_names_its_own_round(
 
     prompt = world.agents.calls[-1][1]
     assert prompt.endswith(correction("specification", 3))
+
+
+def test_answer_after_a_correction_is_open(
+    world: World,
+    failed_checks: Task,
+    command: Callable[..., tuple[int, str]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    answer_with(command, monkeypatch, COMMENT, "--from", "design")
+    world.agents.add("architect", summary=NEW_DESIGN_ANSWER)
+    for _ in range(3):
+        world.agents.add("engineer")
+        world.agents.add("check", "failed", "test_zero failed")
+    world.steps(7)
+
+    answer_with(command, monkeypatch, "Use tabs.", "--from", "implement")
+    world.agents.add("engineer")
+    world.steps(1)
+
+    prompt = world.agents.calls[-1][1]
+    assert round_headings(prompt) == ["Round 1 of 2, done", "Round 2 of 2, open"]
+    assert "Open rounds count more than the task, the plan" in prompt
 
 
 def test_delayed_answer_does_not_undo_a_later_one(
@@ -650,6 +683,9 @@ def test_architect_refuses_during_a_correction(
     assert "No criteria." in analyst_input and CORRECTION not in analyst_input
     assert OLD_DESIGN not in architect_input
     assert CORRECTION not in architect_input
+    # The comment was on the dropped design, and the analyst has read it.
+    assert round_headings(analyst_input) == ["Round 1 of 1"]
+    assert round_headings(architect_input) == ["Round 1 of 1, done"]
 
 
 @pytest.mark.parametrize("removed", ["before", "after"])
@@ -707,7 +743,9 @@ def test_answer_from_analyze_without_planners(
     task = world.task()
     assert task.fresh and task.state == "analyze"
     assert (task.spec, task.design, task.branch) == (None, None, None)
-    assert task.owner_history == (OwnerFeedback(text=answer, note=failed_checks.note),)
+    # The answer is a comment on the saved plan, also while nobody can read it.
+    entry = OwnerFeedback(text=answer, note=failed_checks.note, corrects="analyze")
+    assert task.owner_history == (entry,)
 
     world.restart()
     calls = len(world.agents.calls)

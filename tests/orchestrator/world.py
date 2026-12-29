@@ -606,6 +606,11 @@ def read_input(prompt: str) -> list[tuple[str, str, str]]:
     return [(at, by, "".join(pieces)) for at, by, pieces in quotes]
 
 
+def round_headings(prompt: str) -> list[str]:
+    """The headings of the rounds of feedback that an input has, without "## "."""
+    return [line[3:] for line in prompt.split("\n") if line.startswith("## Round ")]
+
+
 def summary_quotes(prompt: str) -> list[str]:
     section = "Summary of the engineer, a claim and no proof"
     return [text for at, _, text in read_input(prompt) if at == section]

@@ -546,7 +546,9 @@ UPGRADED_SCHEMA = {
     """manual_merge INTEGER NOT NULL DEFAULT 0, """
     """allow_protected INTEGER NOT NULL DEFAULT 0, waits_for INTEGER, """
     """platform_commits TEXT NOT NULL DEFAULT '[]', """
-    """plan_ready INTEGER NOT NULL DEFAULT 0)""",
+    """plan_ready INTEGER NOT NULL DEFAULT 0, """
+    """spec_rounds INTEGER NOT NULL DEFAULT 0, """
+    """design_rounds INTEGER NOT NULL DEFAULT 0)""",
     "timeline": """CREATE TABLE timeline (
     seq INTEGER PRIMARY KEY,
     task_id INTEGER NOT NULL,
@@ -1005,6 +1007,35 @@ def test_stop_of_a_queue_from_before_the_approval_cannot_be_approved(
     assert _snapshot(store.path)[1] == [(FORMAT,)]
 
 
+def test_queue_from_before_the_done_rounds_keeps_tasks_and_runs(
+    store: SqliteStore, clock: Clock
+) -> None:
+    store.add("Title", "Text")
+    assert store.update(store.get(1), state="needs_owner")
+    comment = OwnerFeedback(text="Use b.py.", corrects="design")
+    assert store.send_back(store.get(1), comment, state="design")
+    assert store.update_with_run(
+        store.get(1), artifact("run-1"), state="implement", design="Change b.py."
+    )
+    tasks, runs, timeline = store.tasks(), store.all_runs(), store.timeline(1)
+    with closing(sqlite3.connect(store.path, autocommit=True)) as connection:
+        connection.executescript(
+            "ALTER TABLE tasks DROP COLUMN design_rounds;"
+            "ALTER TABLE tasks DROP COLUMN spec_rounds;"
+            "PRAGMA user_version = 13;"
+        )
+    before = _snapshot(store.path)
+
+    reopened = SqliteStore(store.path, clock)
+
+    assert (reopened.tasks(), reopened.all_runs()) == (tasks, runs)
+    assert reopened.timeline(1) == timeline
+    assert (reopened.get(1).spec_rounds, reopened.get(1).design_rounds) == (0, 0)
+    [copy] = store.path.parent.glob("queue.format-13.*.db")
+    assert _snapshot(copy) == before
+    assert _snapshot(store.path)[1] == [(FORMAT,)]
+
+
 @pytest.mark.parametrize(
     ("dropped", "found"),
     [(("platform_commits",), 7), (("platform_commits", "waits_for"), 6)],
@@ -1014,7 +1045,7 @@ def test_unversioned_queue_without_the_plan_mark_is_recognized(
 ) -> None:
     store.add("Title", "Text")
     with closing(sqlite3.connect(store.path, autocommit=True)) as connection:
-        for column in ("plan_ready", *dropped):
+        for column in ("design_rounds", "spec_rounds", "plan_ready", *dropped):
             connection.execute(f"ALTER TABLE tasks DROP COLUMN {column}")
         connection.execute("PRAGMA user_version = 0")
 

@@ -353,6 +353,24 @@ def test_run_is_saved_with_its_result(store: Store) -> None:
     assert store.get(task.id).state == "design"
 
 
+def test_text_is_saved_with_its_rounds_and_not_after_a_cancel(
+    store: Store, reopen: Callable[[], Store]
+) -> None:
+    running = store.get(store.add("a", "a"))
+    assert store.update_with_run(
+        running, artifact("run-1"), state="design", spec="b", spec_rounds=2
+    )
+    saved = reopen().get(running.id)
+    assert (saved.spec, saved.spec_rounds) == ("b", 2)
+
+    assert reopen().update(saved, state="cancelled")
+    assert not store.update_with_run(
+        saved, artifact("run-2"), state="implement", design="c", design_rounds=3
+    )
+    task = reopen().get(running.id)
+    assert (task.spec_rounds, task.design, task.design_rounds) == (2, None, 0)
+
+
 def test_reset_times_survive_reopening(
     store: Store, reopen: Callable[[], Store]
 ) -> None:

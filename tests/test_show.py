@@ -329,8 +329,18 @@ def test_cancelled_task_with_a_pull(queue: Queue) -> None:
     assert "The last saved reason or note:" in waiting(text)
     assert "> An old note." in waiting(text)
     assert text.endswith(
-        "PR #4 may still be open on GitHub.\nNo command: the task is finished.\n"
+        "PR #4 may still be open.\nNo command: the task is finished.\n"
     )
+
+
+def test_old_note_keeps_its_words(queue: Queue) -> None:
+    queue.add()
+    queue.set(state="waits_merge", pull=4, note="Merge PR #4 on GitHub.")
+
+    text = queue.show()
+
+    assert "> Merge PR #4 on GitHub." in waiting(text)
+    assert f"{NEXT}\nMerge or close PR #4.\n" in text
 
 
 def test_new_task(queue: Queue) -> None:
@@ -800,7 +810,7 @@ def test_commands_with_a_pull(
     text = queue.show()
 
     assert commands(text) == expected
-    assert f"{NEXT}\nMerge or close PR #4 on GitHub.\n" in text
+    assert f"{NEXT}\nMerge or close PR #4.\n" in text
     assert ("PR #4 waits for a merge." in text) == (state == "waits_merge")
     assert ROLES_FIRST not in text
     if "send-back 1" in expected:
@@ -814,7 +824,7 @@ def test_commands_with_a_pull(
     assert wrong.split(f"{NEXT}\n")[1].splitlines() == [
         f"{ROLES_FIRST}: no command that needs them works now. `status` tells why "
         "they cannot be used. Then `show 1` lists what is possible.",
-        "Merge or close PR #4 on GitHub.",
+        "Merge or close PR #4.",
         "  cancel 1  # stops the task",
     ]
     # What `show` leaves out is what the platform refuses now, also with GitHub at hand.
@@ -864,7 +874,7 @@ def test_full_report_of_a_waiting_pull_with_wrong_roles(queue: Queue) -> None:
 
     assert ROLES_FIRST in text and commands(text) == ["cancel 1"]
     code, out, _ = queue.command("cancel", "1")
-    assert code == 0 and "PR #4 stays open on GitHub." in out
+    assert code == 0 and "PR #4 stays open." in out
 
 
 def test_base_warning_of_a_waiting_pull(queue: Queue) -> None:

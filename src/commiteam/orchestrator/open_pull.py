@@ -131,7 +131,9 @@ class OpenPull:
         # The maintainer can change the target or the commit during the request.
         self.verify_revision_pull(task, answer, pull.head)
         if _lf(answer.body) != body:
-            raise RunError(f"GitHub did not confirm the description of PR #{task.pull}")
+            raise RunError(
+                f"the git host did not confirm the description of PR #{task.pull}"
+            )
         say(task, f"corrected the description of PR #{task.pull}")
         return True
 
@@ -139,7 +141,7 @@ class OpenPull:
         """The maintainer cancelled the task, but its PR exists. The loop follows it."""
         say_cancelled(task)
         self.store.update(self.store.get(task.id), pull=pull)
-        say(task, f"PR #{pull} is already open on GitHub")
+        say(task, f"PR #{pull} is already open")
 
     def closed(self, task: Task, pull: Pull) -> None:
         """Save the end of a pull request that was merged or closed."""
@@ -221,14 +223,14 @@ def pull_refusal(task: Task, pull: Pull, base: str, expected: str) -> str | None
     if pull.base != base:
         return (
             f"PR #{task.pull} targets {pull.base}, expected {base}. "
-            f"Change the base back to {base} on GitHub and run "
+            f"Change the base back to {base} and run "
             f"`send-back {task.id}` again, or merge or close the PR. See `status`."
         )
     if pull.head != expected:
         return (
             f"PR #{task.pull} has commit {pull.head[:12]}, "
             f"expected {expected[:12]}. Somebody else changed its branch. "
-            f"Merge or close the PR on GitHub, or restore its branch to "
+            f"Merge or close the PR, or restore its branch to "
             f"{expected[:12]} and run `send-back {task.id}` again. See `status`."
         )
     return None

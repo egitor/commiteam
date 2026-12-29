@@ -47,6 +47,33 @@ def test_add_and_status(
     assert code == 0 and "Title 2" in text
 
 
+@pytest.mark.parametrize(
+    ("args", "texts"),
+    [
+        (["--help"], ["or from an issue"]),
+        (
+            ["add", "--help"],
+            [
+                "take the title and the text from this issue, not from a title",
+                "close this issue when the PR merges into the default branch",
+            ],
+        ),
+    ],
+    ids=["main", "add"],
+)
+def test_help_names_no_git_host(
+    command: Callable[..., tuple[int, str]],
+    capsys: pytest.CaptureFixture[str],
+    args: list[str],
+    texts: list[str],
+) -> None:
+    with pytest.raises(SystemExit):
+        command(*args)
+
+    shown = " ".join(capsys.readouterr().out.split())
+    assert all(text in shown for text in texts) and "GitHub" not in shown
+
+
 def test_cancel_and_retry(
     world: World, command: Callable[..., tuple[int, str]]
 ) -> None:

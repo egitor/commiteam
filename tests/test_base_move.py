@@ -159,7 +159,7 @@ def test_conflicts_with_the_tree_of_the_base_are_work(merge: MergeResult) -> Non
 
 @pytest.mark.parametrize(
     ("pull", "end"),
-    [(None, ""), (3, " Merge or close PR #3 on GitHub.")],
+    [(None, ""), (3, " Merge or close PR #3.")],
     ids=["no PR", "PR"],
 )
 def test_base_has_all_changes(pull: int | None, end: str) -> None:

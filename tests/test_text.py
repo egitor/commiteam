@@ -76,9 +76,9 @@ def test_a_task_without_a_text_has_no_folder() -> None:
         (
             3,
             False,
-            "Fix it in main and use `send-back 34`, or merge or close PR #3 on GitHub.",
+            "Fix it in main and use `send-back 34`, or merge or close PR #3.",
         ),
-        (3, True, "Merge or close PR #3 on GitHub."),
+        (3, True, "Merge or close PR #3."),
     ],
 )
 def test_note_about_a_folder_without_a_place(

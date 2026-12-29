@@ -25,7 +25,7 @@ def saved_refusal(task: Task) -> str | None:
     if not has_commit(task):
         return (
             f"task {task.id} has no saved branch or commit for PR #{task.pull}. "
-            f"Merge or close PR #{task.pull} on GitHub, then see `status`."
+            f"Merge or close PR #{task.pull}, then see `status`."
         )
     return None
 
@@ -65,7 +65,7 @@ def tip_refusal(task: Task, tip: str) -> str | None:
     return (
         f"local branch {task.branch} does not point to {task.head_sha[:12]}. "
         f"Restore it to {task.head_sha[:12]} and run `send-back {task.id}` "
-        f"again, or merge or close PR #{task.pull} on GitHub. See `status`."
+        f"again, or merge or close PR #{task.pull}. See `status`."
     )
 
 

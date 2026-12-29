@@ -318,7 +318,7 @@ def _unknown_author(task: Task) -> str:
     if task.pull is None:
         return f"{note} Use `retry {task.id} --from implement` for a new branch."
     return (
-        f"{note} Merge or close PR #{task.pull} on GitHub. "
+        f"{note} Merge or close PR #{task.pull}. "
         f"After a close, `retry {task.id}` starts from the analysis."
     )
 

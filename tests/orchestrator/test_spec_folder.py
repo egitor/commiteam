@@ -294,7 +294,9 @@ def test_renamed_docs_folder_gives_no_conflict_in_our_files(world: World) -> Non
 
 
 @pytest.mark.parametrize("with_pull", [False, True])
-def test_base_has_everything_but_the_folder(world: World, with_pull: bool) -> None:
+def test_base_has_everything_but_the_folder(
+    world: World, command: Callable[..., tuple[int, str]], with_pull: bool
+) -> None:
     if with_pull:
         waiting_pull(world)
     else:
@@ -311,7 +313,12 @@ def test_base_has_everything_but_the_folder(world: World, with_pull: bool) -> No
     task = world.task()
     assert task.state == "needs_owner" and task.note is not None
     assert "main already has all the changes of the task." in task.note
-    assert ("Merge or close PR #1 on GitHub." in task.note) == with_pull
+    assert ("Merge or close PR #1." in task.note) == with_pull
+    for _ in range(2):
+        code, text = command("status")
+        assert code == 0
+        assert "main already has all the changes of the task." in text
+        assert ("Merge or close PR #1." in text) == with_pull
     assert world.github.pushed == pushed
     assert world.github.merges == []
 

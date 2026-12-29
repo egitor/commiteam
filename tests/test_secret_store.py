@@ -40,7 +40,7 @@ def test_good_source_gives_its_secret(good: SecretSource) -> None:
 def test_bad_source_is_an_error_that_does_not_show_its_output(
     bad: SecretSource,
 ) -> None:
-    with pytest.raises(RunError, match="cannot read the GitHub token") as caught:
+    with pytest.raises(RunError, match="cannot read the git host token") as caught:
         bad.read()
     assert TOKEN not in str(caught.value)
     # An error that is chained to this one can hold the output, too.
@@ -74,4 +74,4 @@ def test_bad_source_does_not_log_the_secret(
 def test_token_command_error_texts(command: str, problem: str) -> None:
     with pytest.raises(RunError) as caught:
         TokenCommand([command]).read()
-    assert str(caught.value) == f"cannot read the GitHub token: {command} {problem}"
+    assert str(caught.value) == f"cannot read the git host token: {command} {problem}"

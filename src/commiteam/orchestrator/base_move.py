@@ -88,7 +88,7 @@ def nothing_left_refusal(
         return None
     reason = f"{where}. {base} already has all the changes of the task."
     if pull is not None:
-        reason += f" Merge or close PR #{pull} on GitHub."
+        reason += f" Merge or close PR #{pull}."
     return reason
 
 
@@ -223,7 +223,7 @@ class MovedBase:
         where = (
             f"{base} moved from {old} to {live[:12]}"
             if live is not None
-            else f"{base} no longer exists on GitHub (last checked base {old})"
+            else f"{base} no longer exists on the git host (last checked base {old})"
         )
         return where if task.pull is None else f"{where}, PR #{task.pull}"
 

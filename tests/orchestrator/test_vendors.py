@@ -737,7 +737,7 @@ def test_unknown_author_with_an_open_pull(
     note = world.task().note
     assert world.task().state == "needs_owner" and note is not None
     assert "It is unknown who wrote" in note
-    assert "Merge or close PR #1 on GitHub. After a close, `retry 1`" in note
+    assert "Merge or close PR #1. After a close, `retry 1`" in note
     assert world.github.pushed == {PULL_BRANCH: published}
     assert world.github.merges == []
 
@@ -831,7 +831,7 @@ def test_retry_with_a_pull_needs_its_state(
     world.github.fail = "pull"
     code, text = command("retry", "1")
     assert code == 1 and "cannot confirm that PR #1 is open" in text
-    assert "run `retry 1` again" in text
+    assert "Restore access to the git host and run `retry 1` again." in text
     assert world.task() == stopped
 
     world.github.fail = ""

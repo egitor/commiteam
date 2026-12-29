@@ -276,12 +276,12 @@ UNCHANGED = (
         ({}, "Use `cancel 7` or `retry 7 --from implement`."),
         (
             {"pull": 3},
-            "PR #3 stays as it is. Merge or close it on GitHub, or use `send-back 7`.",
+            "PR #3 stays as it is. Merge or close it, or use `send-back 7`.",
         ),
         (
             {"pull": 3, "pull_head": OTHER},
-            f"PR #3 stays as it is with commit {OTHER[:12]}. Merge or close it on "
-            "GitHub, or use `send-back 7`.",
+            f"PR #3 stays as it is with commit {OTHER[:12]}. Merge or close it, "
+            "or use `send-back 7`.",
         ),
     ],
 )
@@ -354,14 +354,14 @@ def test_a_pull_with_a_known_commit_takes_the_update(head: str) -> None:
 def test_no_update_without_the_saved_branch_and_commit(missing: str) -> None:
     assert update_refusal(revision(**{missing: None}), pull(), "main") == (
         "PR #3 has no saved branch or starting commit. "
-        "Merge or close the PR on GitHub, then see `status`."
+        "Merge or close the PR, then see `status`."
     )
 
 
 def test_no_update_over_a_commit_of_somebody_else() -> None:
     assert update_refusal(revision(), pull(head=OTHER), "main") == (
         f"PR #3 has commit {OTHER[:12]}, expected {EARLIER[:12]}. Somebody else "
-        "changed its branch. Merge or close the PR on GitHub, or restore its branch "
+        "changed its branch. Merge or close the PR, or restore its branch "
         f"to {EARLIER[:12]} and run `send-back 7` again. See `status`."
     )
 
@@ -370,7 +370,7 @@ def test_no_update_over_a_commit_of_somebody_else() -> None:
 def test_no_update_of_a_pull_with_another_target(head: str) -> None:
     found = pull(head=head, base="other")
     assert update_refusal(revision(), found, "main") == (
-        "PR #3 targets other, expected main. Change the base back to main on GitHub "
+        "PR #3 targets other, expected main. Change the base back to main "
         "and run `send-back 7` again, or merge or close the PR. See `status`."
     )
 

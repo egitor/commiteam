@@ -1,6 +1,8 @@
 """The commands of the maintainer.
 
-python -m commiteam.orchestrator --config FILE COMMAND
+commiteam --config FILE COMMAND
+
+python -m commiteam.orchestrator does the same.
 """
 
 import argparse
@@ -197,7 +199,7 @@ def _execute(args: argparse.Namespace, config: Config) -> Orchestrator | None:
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="commiteam.orchestrator")
+    parser = argparse.ArgumentParser(prog="commiteam")
     parser.add_argument("--config", type=Path, required=True, help="config.yaml")
     commands = parser.add_subparsers(dest="command", required=True)
     add = commands.add_parser(

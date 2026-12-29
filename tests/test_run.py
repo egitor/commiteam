@@ -1037,6 +1037,38 @@ def test_fetch_leaves_submodules_alone(
     assert all("--no-recurse-submodules" in argv for argv in fetches)
 
 
+def test_no_cleanup_of_git_in_the_temporary_clone(
+    root: Path, sbx: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Git itself writes down every command that starts.
+    trace = tmp_path / "trace"
+    monkeypatch.setenv("GIT_TRACE2_EVENT", str(trace))
+
+    first, second = start(root, GOOD_TASK), start(root, GOOD_TASK)
+
+    assert (first.status, second.status) == ("ok", "ok")
+    assert git(root, "rev-parse", str(first.branch)) == first.output_sha
+    events = [json.loads(line) for line in trace.open()]
+    starts = [event for event in events if event["event"] == "start"]
+    # Only the clone of the host has this option.
+    clones = {Path(e["argv"][-1]) for e in starts if "--no-local" in e["argv"]}
+    assert len(clones) == 2
+    assert not any(clone.exists() for clone in clones)
+
+    repos = {e["sid"]: Path(e["worktree"]) for e in events if e["event"] == "def_repo"}
+    fetched = [repos[e["sid"]] for e in starts if "fetch" in e["argv"]]
+    assert sorted(fetched) == sorted([*clones, root, root])
+    # The parent writes this before the cleanup starts, so no speed counts.
+    cleaned = {
+        repos[e["sid"]]
+        for e in events
+        if e["event"] == "child_start" and "maintenance" in e["argv"]
+    }
+    # The commit of the agent starts one, so a cleanup is on and the trace shows it.
+    assert {sbx / f"boxes/commiteam-{a.task_id}" for a in (first, second)} <= cleaned
+    assert not clones & cleaned
+
+
 def test_commits_of_a_failed_agent_are_ignored(root: Path, sbx: Path) -> None:
     artifact = start(root, f"{GOOD_TASK}; exit 3")
     assert artifact.status == "failed"

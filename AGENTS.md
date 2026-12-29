@@ -73,10 +73,10 @@ On the host, outside the sandbox of an AI agent:
 - Sandbox tests, also the escape tests: `COMMITEAM_CONFIG=/path/to/config.yaml uv run pytest -m sandbox`. The file is the `config.yaml` of a real project: the tests need its sandbox images
 - Push tests: `uv run pytest -m push`, outside the session of an AI agent. They push to a temporary local repository
 
-Temporary commands for live tasks. `CONFIG` is the `config.yaml` of a project in the control configuration:
+Commands for live tasks. `CONFIG` is the `config.yaml` of a project in the control configuration:
 
 - Start one agent: `uv run python -m commiteam.runner --config CONFIG ROLE "TASK"`
-- Work on the task queue: `uv run python -m commiteam.orchestrator --config CONFIG run`. The other commands: `--help`
+- Work on the task queue: `uv run commiteam --config CONFIG run`. The other commands: `uv run commiteam --help`
 
 ## Before you finish
 

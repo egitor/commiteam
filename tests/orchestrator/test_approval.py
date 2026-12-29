@@ -1,6 +1,7 @@
 """The approval of a plan (approval.py): the rules with plain values, and then the
 whole loop with the commands of the maintainer."""
 
+import json
 from collections.abc import Callable
 from datetime import timedelta
 from typing import Any
@@ -838,8 +839,16 @@ EMPTY_INPUT = "Accept empty input too."
 
 
 @pytest.mark.parametrize(
-    ("first", "second"),
-    [("Use b.py, not a.py.", EMPTY_INPUT), ("Use b.py.", "Drop b.py.")],
+    ("first", "second", "spec", "design"),
+    [
+        (
+            "Use b.py, not a.py.",
+            EMPTY_INPUT,
+            "One is valid. Empty input is valid.",
+            "Change b.py to accept empty input.",
+        ),
+        ("Use b.py.", "Drop b.py.", "One is valid. b.py is dropped.", "Change a.py."),
+    ],
     ids=["other points", "the same point"],
 )
 def test_a_comment_on_a_dropped_design_stays_open(
@@ -849,30 +858,36 @@ def test_a_comment_on_a_dropped_design_stays_open(
     monkeypatch: pytest.MonkeyPatch,
     first: str,
     second: str,
+    spec: str,
+    design: str,
 ) -> None:
     comment(command, monkeypatch, first)
     run_architect(world)
     comment(command, monkeypatch, second, "--from", "analyze")
-    world.agents.add("analyst", summary=NEW_SPEC)
+    answer = {"status": "ready", "spec": spec, "questions": []}
+    world.agents.add("analyst", summary=json.dumps(answer))
     world.steps(1)
     # A new start of the loop reads what is done from the queue.
     world.store = SqliteStore(world.store.path, world.clock)
     world.restart()
     world.agents.add("architect", summary="No JSON.")
     world.steps(1)
-    run_architect(world)
+    answer = {"status": "ready", "design": design, "problems": []}
+    world.agents.add("architect", summary=json.dumps(answer))
+    world.steps(1)
 
     failed, architect = prompts(world, 2)
     # The failed run changes nothing about what is done.
     assert failed == architect
     assert round_headings(architect) == ["Round 1 of 2, open", "Round 2 of 2, done"]
     assert quote(first) in architect and quote(second) in architect
-    assert quote("One is valid.") in architect and "Change b.py." not in architect
+    assert quote(spec) in architect and "Change b.py." not in architect
     assert "which is the specification above" in architect
     assert "Where two rounds conflict, the later round counts, also if" in architect
 
     for text in approve_and_build(world, command):
         assert_all_done([text], 2)
+        assert quote(spec) in text and quote(design) in text
         assert "Do not carry them out again." in text
 
 

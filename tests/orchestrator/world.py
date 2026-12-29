@@ -118,6 +118,12 @@ NO_SHARES = "".join(
 )
 
 
+# The end of each merged commit of a task with the roles of the world.
+CODEX_LINE = "Co-Authored-By: Codex (codex-model) <noreply@openai.com>"
+CLAUDE_LINE = "Co-Authored-By: Claude (claude-model) <noreply@anthropic.com>"
+CO_AUTHORS = f"{CODEX_LINE}\n{CLAUDE_LINE}"
+
+
 def after_shares(status: str) -> str:
     """What `status` prints after the lines about the subscription."""
     assert status.startswith(NO_SHARES)

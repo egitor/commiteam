@@ -20,6 +20,7 @@ from commiteam.orchestrator.text import FEEDBACK_LENGTH
 from .world import (
     APPROVE,
     CHANGES,
+    CO_AUTHORS,
     FOLDER,
     HEADING,
     OWNER_FEEDBACK,
@@ -339,7 +340,7 @@ def test_text_for_main_is_not_from_refused_work(
 
     assert world.task().state == "merged"
     # The message of the first commit of the engineer. The refused ones say "x".
-    assert world.github.merge_texts == ["run-3"]
+    assert world.github.merge_texts == [f"run-3\n\n{CO_AUTHORS}"]
 
 
 def test_reviewer_gets_no_summary_of_refused_work(

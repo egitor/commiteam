@@ -34,6 +34,7 @@ from commiteam.runner.process import RunError
 from .world import (
     APPROVE,
     CHANGES,
+    CO_AUTHORS,
     FOR_AUTHOR,
     FOR_REVIEWER,
     PLAN,
@@ -161,7 +162,7 @@ def test_findings_reach_the_author(world: World) -> None:
     world.steps(3)
     assert world.task().state == "merged"
     # The fake engineer writes its run id as the message of its commit.
-    assert world.github.merge_texts == ["run-6"]
+    assert world.github.merge_texts == [f"run-6\n\n{CO_AUTHORS}"]
 
 
 def test_unreadable_message_pauses_before_the_merge(
@@ -182,7 +183,7 @@ def test_unreadable_message_pauses_before_the_merge(
     world.clock.time += timedelta(hours=1)
     world.steps(1)
     assert world.task().state == "merged"
-    assert world.github.merge_texts == ["run-3"]
+    assert world.github.merge_texts == [f"run-3\n\n{CO_AUTHORS}"]
 
 
 def test_unreadable_result_pauses_and_uses_no_attempt(

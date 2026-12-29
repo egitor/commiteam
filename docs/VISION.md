@@ -121,7 +121,11 @@ Roles that do not write code get no write right. They return artifacts, and the 
 
 The reviews are not in the project. They stay in the queue of the platform, and the PR shows the last one.
 
-No `Spec:` line in the commit message is needed: `git blame` on a line of code gives the commit on `main`, and this commit also adds the feature folder (section 4.6). This holds for a squash merge. When the platform merges, the text of the final commit is the message of the last engineer commit in the branch, without its title line. If the message has no other text than the title line and `Co-Authored-By:` lines, the title line stays. For a merge in the browser, GitHub makes the text.
+No `Spec:` line in the commit message is needed: `git blame` on a line of code gives the commit on `main`, and this commit also adds the feature folder (section 4.6). This holds for a squash merge. When the platform merges, the text of the final commit is the message of the last engineer commit in the branch, without its title line. If the message has no other text than the title line and `Co-Authored-By:` lines, the title line stays.
+
+The text ends with one block of co-author lines, so the history shows which agents and models worked on the change. It has one line for each different pair of agent and model with a run of the analyst, the architect, the engineer or the reviewer in the task that ended with `ok`, also if its result was replaced later. The check is a command and gets no line. The names come from the run records, not from the role files, which can change during the task. The lines are in the order of the first such run, for example `Co-Authored-By: Claude (claude-opus-5-6) <noreply@anthropic.com>` or `Co-Authored-By: Codex (gpt-6.3-astra) <noreply@openai.com>`. A run without a recorded model gives only the name of the agent. Co-author lines at the end of the engineer message with one of these two addresses are replaced by these lines, and co-author lines with another address stay, before them. A line in another form or in another place, for example with the address in capital letters or above a `Signed-off-by:` line, stays, so it can name an agent twice.
+
+For a merge in the browser, GitHub makes the text, and the lines can be missing.
 
 ### 4.4 Repository rules
 

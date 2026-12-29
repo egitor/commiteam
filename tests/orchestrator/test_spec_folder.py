@@ -17,6 +17,7 @@ from commiteam.orchestrator import git as git_calls
 from .world import (
     APPROVE,
     BAD_SPEC,
+    CO_AUTHORS,
     DESIGN,
     FOLDER,
     HOST_TESTS,
@@ -85,7 +86,7 @@ def test_merged_commit_has_the_full_texts(world: World) -> None:
     head = merged_commit(world)
     assert_folder(world, head, design=long)
     assert blob(world, head, "run-3.py") == b""
-    assert world.github.merge_texts == ["run-3"]
+    assert world.github.merge_texts == [f"run-3\n\n{CO_AUTHORS}"]
 
 
 @pytest.mark.parametrize("missing", ["analyst", "architect", "both"])

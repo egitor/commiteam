@@ -8,6 +8,7 @@ from typing import Literal
 
 from commiteam.orchestrator import git
 from commiteam.orchestrator.base_move import MovedBase, history_refusal
+from commiteam.orchestrator.co_authors import co_author_lines, split_co_authors
 from commiteam.orchestrator.conflicts import _conflict_report
 from commiteam.orchestrator.evidence import (
     _approval,
@@ -51,8 +52,6 @@ from commiteam.runner.process import RunError
 
 # GitHub refuses a longer title (256).
 TITLE_LENGTH = 200
-# In lower case. A line that starts like this says who wrote, not what changed.
-CO_AUTHOR = "co-authored-by:"
 
 # The commit of an open PR: the new one of the task, the one that the platform put
 # there before, or a commit of somebody else.
@@ -132,22 +131,22 @@ def confirms(before: Pull, answer: Pull, body: str) -> bool:
     return describes(answer, body)
 
 
-def merged_text(message: str, title: str) -> str:
-    """The text of the merged commit: the message of a commit without its title line.
-    A message with only this line gives the line. With only this line and co-author
-    lines, the line stays before them. title is the title of the merged commit, for a
-    message without any text."""
+def merged_text(message: str, title: str, co_authors: list[str]) -> str:
+    """The text of the merged commit: the message of a commit without its title line,
+    and at its end one block of co-author lines. The block has the lines of the
+    message that stay, and then co_authors. A message without other text than the
+    title line and co-author lines keeps the title line. title is the title of the
+    merged commit, for a message without any text."""
     # splitlines() would also break lines where git does not.
     lines = message.split("\n")
     written = [number for number, line in enumerate(lines) if line.strip()]
-    if not written:
-        return title
-    if len(written) == 1:
-        return lines[written[0]].strip()
-    text = "\n".join(lines[written[1] : written[-1] + 1])
-    if all(lines[number].lower().startswith(CO_AUTHOR) for number in written[1:]):
-        return f"{lines[written[0]].strip()}\n\n{text}"
-    return text
+    text, kept = title, list[str]()
+    if written:
+        body, kept = split_co_authors(lines[written[0] + 1 :])
+        first = next((n for n, line in enumerate(body) if line.strip()), len(body))
+        text = "\n".join(body[first:]) or lines[written[0]].strip()
+    block = "\n".join([*kept, *co_authors])
+    return f"{text}\n\n{block}" if block else text
 
 
 def has_kept_merge(task: Task) -> bool:
@@ -516,11 +515,14 @@ class Publisher:
         raise self._cannot_merge(task, result)
 
     def _merged_text(self, task: Task, title: str) -> str:
-        """Read the message of the last commit of the engineer in the branch, and
-        build the text of the merged commit from it."""
+        """Read the message of the last commit of the engineer in the branch and the
+        runs of the task, and build the text of the merged commit from them."""
         commit = last_commit_run(_authors(self.store, task)).output_sha
         assert commit is not None
-        return merged_text(git.message(self.root, commit), title)
+        # With the discarded runs: who took part does not change with a later result.
+        runs = self.store.task_runs(task.id, "analyze", "design", "implement", "review")
+        co_authors = co_author_lines(run.artifact for run in runs)
+        return merged_text(git.message(self.root, commit), title, co_authors)
 
     def _cannot_merge(
         self, task: Task, reason: Literal["refused", "other_head", "other_base"]

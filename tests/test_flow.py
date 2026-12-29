@@ -76,6 +76,10 @@ FAKE_CLAUDE = f"""#!/bin/bash
 cat > /dev/null
 while [ "$1" != "--append-system-prompt" ]; do shift; done
 case "$2" in
+  "You are the engineer"*)
+    echo "zero = 0" > packages/app/zero.py
+    git add -A && git commit -qm "$FAKE_COMMIT"
+    message="I wrote it." ;;
   "You are the solution architect"*) message='{json.dumps(DESIGN)}' ;;
   "You are the code reviewer"*)
     message="$FAKE_VERDICT"
@@ -505,10 +509,48 @@ def test_only_the_last_message_reaches_main(
     assert store.get(1).state == "merged"
     remote: Path = world["remote"]
     assert git(remote, "log", "-1", "--format=%B", "main") == (
-        f"Add zero (#1)\n\n{text}"
+        f"Add zero (#1)\n\n{text}\n"
+        "Co-Authored-By: Codex (gpt-6.2-sol) <noreply@openai.com>\n"
+        "Co-Authored-By: Claude (claude-opus-5-5) <noreply@anthropic.com>"
     )
     for prompt in (first, last_input(world, "implement")):
         assert prompt.startswith(f"{agent_input.COMMIT_RULE}\n\n")
+
+
+def test_main_names_all_agents_of_the_task(
+    world: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    roles = world["config_file"].parent / "roles"
+    for name, agent, model in (
+        ("analyst", "codex", "gpt-6.3-astra"),
+        ("architect", "claude", "claude-opus-5-6"),
+        ("engineer", "claude", "claude-sonnet-5-6"),
+        ("reviewer", "codex", "gpt-6.3-astra"),
+    ):
+        role = yaml.safe_load((roles / f"{name}.yaml").read_text())
+        role |= {"agent": agent, "model": model}
+        (roles / f"{name}.yaml").write_text(yaml.safe_dump(role))
+    person = "Co-Authored-By: A <a@example.invalid>"
+    own = "Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>"
+    monkeypatch.setenv(
+        "FAKE_COMMIT", f"Add zero\n\nZero is valid now.\n\n{own}\n{person}"
+    )
+    loop: Orchestrator = world["loop"]
+    store: Store = world["store"]
+    store.add("Add zero", "Support zero.")
+    for _ in range(6):
+        assert loop.step()
+
+    assert store.get(1).state == "merged"
+    remote: Path = world["remote"]
+    assert git(remote, "log", "-1", "--format=%B", "main") == (
+        "Add zero (#1)\n\n"
+        "Zero is valid now.\n\n"
+        f"{person}\n"
+        "Co-Authored-By: Codex (gpt-6.3-astra) <noreply@openai.com>\n"
+        "Co-Authored-By: Claude (claude-opus-5-6) <noreply@anthropic.com>\n"
+        "Co-Authored-By: Claude (claude-sonnet-5-6) <noreply@anthropic.com>"
+    )
 
 
 @pytest.mark.parametrize("allow_protected", [False, True])
@@ -678,7 +720,11 @@ def test_file_in_a_renamed_folder_stays(
     remote: Path = world["remote"]
     assert git(remote, "show", "main:packages/app/new/new.py") == "new = 1"
     # Not the message of the empty commit or of the merge commit of the platform.
-    assert git(remote, "log", "-1", "--format=%b", "main") == "add zero"
+    assert git(remote, "log", "-1", "--format=%b", "main") == (
+        "add zero\n\n"
+        "Co-Authored-By: Codex (gpt-6.2-sol) <noreply@openai.com>\n"
+        "Co-Authored-By: Claude (claude-opus-5-5) <noreply@anthropic.com>"
+    )
 
 
 @pytest.mark.parametrize("engineer", ["revert", "crash"])

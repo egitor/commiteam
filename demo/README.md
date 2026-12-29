@@ -13,9 +13,9 @@ The platform reads this folder only from the outside: the agents of your project
 
 ## Before the first task
 
-You need macOS, `uv`, Docker Sandboxes (`sbx`), a Claude and a ChatGPT subscription, and a GitHub repository with a local clone.
+You need macOS, `uv`, Docker Sandboxes (`sbx`), a Claude and a ChatGPT subscription, and a GitHub repository with a local clone of your project. To get the command `commiteam`, see [Installation](../README.md#installation) in the README of commiteam. You need no clone of commiteam for it.
 
-1. **Copy the folder** out of this repository, for example to `~/projects/example-control`. Keep it in a git repository of its own. It must not be inside the project: the platform refuses that.
+1. **Copy the folder.** The installed package does not have it. Take it from the repository of commiteam, on GitHub or from a clone on any Mac, and copy it for example to `~/projects/example-control`. Keep it in a git repository of its own. It must not be inside the project: the platform refuses that.
 2. **Change `config.yaml`:** `repo`, `state_dir`, `author`, `zones` and `github`.
 3. **Log in** to Claude and to Codex in Docker Sandboxes ([documentation](https://docs.docker.com/ai/sandboxes/)). `sbx secret ls` shows the saved logins. The credentials stay on the host.
 4. **Create a GitHub token.** Use a fine-grained token for this one repository: Contents and Pull requests with read and write, and Issues with read if you add tasks from issues. Save it in the Keychain. The command asks for the token, so it does not get into the history of your shell:
@@ -33,12 +33,12 @@ You need macOS, `uv`, Docker Sandboxes (`sbx`), a Claude and a ChatGPT subscript
 
 ## Work with tasks
 
-Run these commands in your clone of commiteam. Add a task with a title and a text, then start the loop:
+Add a task with a title and a text, then start the loop:
 
 ```
 CONFIG=~/projects/example-control/config.yaml
-uv run python -m commiteam.orchestrator --config $CONFIG add "Add a dark mode" < task.md
-uv run python -m commiteam.orchestrator --config $CONFIG run
+commiteam --config $CONFIG add "Add a dark mode" < task.md
+commiteam --config $CONFIG run
 ```
 
 A good task says what must work at the end, for example in a list "Done when". `status` shows the open tasks, and `show ID` shows one task and what you can do with it. `--help` lists all commands.

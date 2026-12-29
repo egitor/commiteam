@@ -17,6 +17,25 @@ More:
 - [Contributing](CONTRIBUTING.md): issues are welcome, pull requests are not open yet
 - [License](LICENSE): MIT
 
+## Installation
+
+Build the package in a clone:
+
+```
+uv build --wheel
+```
+
+Copy the file `dist/commiteam-0.1.0-py3-none-any.whl` to the Mac that works with the queue. That Mac needs `uv` and internet access, but no clone. In the folder with the file, run:
+
+```
+uv tool install --python 3.15 ./commiteam-0.1.0-py3-none-any.whl
+commiteam --config CONFIG status
+```
+
+`CONFIG` is the `config.yaml` of your project, see [the example](demo/README.md). If your shell does not find `commiteam`, run `uv tool update-shell` and open a new shell. To install a newer build, run the same install command again when no task is unfinished.
+
+In a clone you need no installation: use `uv run commiteam`.
+
 ## Configuration
 
 Each `config.yaml` must say who merges the PRs:

@@ -34,8 +34,9 @@ The maintainer accepts these limits for every task. A problem that needs somethi
 - The maintainer updates the platform only when no task is unfinished. So no task has to go on after an update in the middle of its steps. The upgrade of the queue still keeps all tasks and runs readable.
 - The maintainer gives the next command for a task only when the last one has ended. So a command that hangs while a second command changes the same task may drop a finished result or a comment. A command while the loop works on the task is normal use, and this limit does not cover it.
 - The maintainer does not change `config.yaml` or a role while a step runs. A running step may use the configuration that the loop loaded before it, and the change counts from the next step.
+- The maintainer writes usual values into `config.yaml` and the role files, for example a model name of one line. A strange value that these files allow needs no question, code or test. This limit does not cover text that other people or agents write, such as the title of an issue.
 
-The last two limits never allow a merge without the check and the approval that the loaded configuration asks for, and no start of the engineer with a plan that waits for approval.
+The two limits about a hanging command and about a change during a step never allow a merge without the check and the approval that the loaded configuration asks for, and no start of the engineer with a plan that waits for approval.
 
 A task that names one of these situations replaces the limit for this task.
 

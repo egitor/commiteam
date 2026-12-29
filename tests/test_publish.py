@@ -550,6 +550,8 @@ def test_step_after_a_passed_check(
         ),
         ("Hot-fix #42", "Hot-fix (#42)"),
         ("(fixes #42)", "(fixes (#42))"),
+        # A number that is no digit.
+        ("½Fixes #42", "½Fixes (#42)"),
         ("Fix #42nd street", "Fix (#42)nd street"),
         # The second form is one only after the first one is changed.
         ("Fix #42fixes #43", "Fix (#42)fixes (#43)"),
@@ -568,11 +570,20 @@ def test_title_without_closing_forms(title: str, sent: str) -> None:
         "Prefix #42",
         "Fix the total of #42",
         "жfix #42",
+        "٣fix #42",
         "_fix #42",
         "Fix  #42",
         "An ordinary title. " * 20,
     ],
-    ids=["prefix", "words-between", "other-alphabet", "underscore", "spaces", "long"],
+    ids=[
+        "prefix",
+        "words-between",
+        "other-alphabet",
+        "other-digit",
+        "underscore",
+        "spaces",
+        "long",
+    ],
 )
 def test_title_without_a_closing_form_stays(title: str) -> None:
     assert pull_title(title) == title[:200]

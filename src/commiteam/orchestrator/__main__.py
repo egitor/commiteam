@@ -428,7 +428,7 @@ def _show_timeline(args: argparse.Namespace, config: Config, store: Store) -> No
         events = store.timeline(args.id)
     except KeyError:
         raise _no_task(args.id) from None
-    _timeline(store.get(args.id), events)
+    print("\n".join(_timeline(store.get(args.id), events)))
 
 
 def _show_digest(args: argparse.Namespace, config: Config, store: Store) -> None:
@@ -615,8 +615,8 @@ def _digest(
     print(week_digest(store, start, now, wait_text, present), end="")
 
 
-def _timeline(task: Task, events: list[Event]) -> None:
-    print(f"Task {task.id}: {_value(task.title)}")
+def _timeline(task: Task, events: list[Event]) -> list[str]:
+    lines = [f"Task {task.id}: {_value(task.title)}"]
     for index, event in enumerate(events, start=1):
         after = events[index] if index < len(events) else None
         if after is None:
@@ -634,7 +634,8 @@ def _timeline(task: Task, events: list[Event]) -> None:
                 char for char in event.note if char.isprintable() or char.isspace()
             )
             parts.append(" ".join(printable.split()))
-        print(" | ".join(parts))
+        lines.append(" | ".join(parts))
+    return lines
 
 
 def _utc(at: datetime | None) -> str:

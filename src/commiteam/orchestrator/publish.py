@@ -54,11 +54,10 @@ from commiteam.runner.process import RunError
 # GitHub refuses a longer title (256).
 TITLE_LENGTH = 200
 
-# GitHub reads this in a commit title as an order to close an issue. The ASCII flag
-# is only for the word: a letter of any alphabet before it makes it a part of another
-# word, but the word itself has only English letters.
+# GitHub reads this in a commit title as an order to close an issue. The word has
+# only English letters: without the ASCII flag, the long s (U+017F) would count as "s".
 _CLOSING_FORM = re.compile(
-    r"(?<!\w)(?ai:(close[sd]?|fix(?:es|ed)?|resolve[sd]?)(:?) )"
+    r"(?ai:(close[sd]?|fix(?:es|ed)?|resolve[sd]?)(:?) )"
     r"((?:[A-Za-z0-9-]+/[A-Za-z0-9._-]+)?#[0-9]+)"
 )
 
@@ -155,10 +154,19 @@ def _without_closing_forms(title: str) -> str:
     """The title with the number of each closing form in brackets."""
     # Again until nothing changes: in "fix #1fix #2" the second word is a form only
     # after the first change puts a bracket before it.
-    changed = 1
-    while changed:
-        title, changed = _CLOSING_FORM.subn(r"\1\2 (\3)", title)
+    while (new := _CLOSING_FORM.sub(_bracketed, title)) != title:
+        title = new
     return title
+
+
+def _bracketed(found: re.Match[str]) -> str:
+    """The new text for a match of _CLOSING_FORM. After a letter, a digit or an
+    underscore the word is a part of a longer word, and the text stays."""
+    before = found.string[: found.start()][-1:]
+    # Not \w: it also has numbers such as "½", which are no letters and no digits.
+    if before.isalpha() or before.isdecimal() or before == "_":
+        return found[0]
+    return f"{found[1]}{found[2]} ({found[3]})"
 
 
 def merged_text(message: str, title: str, co_authors: list[str]) -> str:

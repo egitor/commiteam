@@ -837,12 +837,28 @@ def test_always_closed_file_is_rejected(
         *("AGENTS.md", "CLAUDE.md", "uv.lock", ".github/workflows/ci.yml"),
         *("packages/domain/AGENTS.md", "packages/domain/.github/x"),
         *("packages/domain/Claude.md", "packages/build/UV.LOCK", ".GitHub/x"),
+        *(".gitlab-ci.yml", ".gitlab/ci.yml"),
+        *("packages/domain/.GiTLaB-CI.YmL", "packages/domain/.GITLAB/ci.yml"),
     )
     # The next commit takes everything back.
     task = f"{add_names(*paths)} && git commit -qm x && git revert --no-edit @"
     _, problems = check(root, task, allow_protected=allow_protected)
     for path in paths:
         assert f"{path}: always closed" in problems
+
+
+def test_wide_zones_do_not_open_the_ci_of_gitlab(root: Path, sbx: Path) -> None:
+    save_role(root, **CLAUDE)
+    file = root.parent / "config/config.yaml"
+    wide = {"open": ["**"], "protected": [], "guards": None}
+    file.write_text(yaml.safe_dump(yaml.safe_load(file.read_text()) | {"zones": wide}))
+    task = f"echo job > .gitlab-ci.yml && {COMMIT}"
+    # A second run of the task gets the same answer.
+    for _ in range(2):
+        artifact = start(root, task, allow_protected=True)
+        assert artifact.status == "rejected", artifact.summary
+        assert ".gitlab-ci.yml: always closed" in artifact.summary
+        assert_no_result(root, sbx, artifact)
 
 
 @pytest.mark.parametrize("allow_protected", [False, True])

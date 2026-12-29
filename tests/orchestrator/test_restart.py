@@ -397,7 +397,8 @@ def test_answer_gives_the_architect_its_design(
     prompt = world.agents.calls[-1][1]
     assert quote(NEW_DESIGN) in prompt and OLD_DESIGN not in prompt
     # The first comment is done, so it asks for no change any more.
-    assert prompt.endswith(correction("design", 2, "the open rounds require"))
+    required = "the open rounds require by the rules of the feedback above"
+    assert prompt.endswith(correction("design", 2, required))
 
 
 def test_answer_gives_the_analyst_its_specification(
@@ -512,12 +513,13 @@ def test_next_answer_goes_on_with_the_correction(
     assert round_headings(prompt) == ["Round 1 of 2", "Round 2 of 2"]
 
     world.agents.add("architect", summary=NEW_DESIGN_ANSWER)
-    world.steps(1)
+    world.agents.add("engineer")
+    world.steps(2)
 
-    assert round_headings(world.agents.calls[-1][1]) == [
-        "Round 1 of 2, done",
-        "Round 2 of 2, done",
-    ]
+    architect, engineer = [call[1] for call in world.agents.calls[-2:]]
+    # The second answer has no mark, so only the design works it in.
+    assert round_headings(architect) == ["Round 1 of 2, done", "Round 2 of 2, open"]
+    assert round_headings(engineer) == ["Round 1 of 2, done", "Round 2 of 2, done"]
 
 
 def test_correction_after_a_refusal_names_its_own_round(
@@ -683,9 +685,14 @@ def test_architect_refuses_during_a_correction(
     assert "No criteria." in analyst_input and CORRECTION not in analyst_input
     assert OLD_DESIGN not in architect_input
     assert CORRECTION not in architect_input
-    # The comment was on the dropped design, and the analyst has read it.
+    # The comment was on the dropped design. Only a new design works it in.
     assert round_headings(analyst_input) == ["Round 1 of 1"]
-    assert round_headings(architect_input) == ["Round 1 of 1, done"]
+    assert round_headings(architect_input) == ["Round 1 of 1"]
+    assert quote(COMMENT) in architect_input
+    assert agent_input.OWNER_RULE in architect_input
+    world.agents.add("engineer")
+    world.steps(1)
+    assert round_headings(world.agents.calls[-1][1]) == ["Round 1 of 1, done"]
 
 
 @pytest.mark.parametrize("removed", ["before", "after"])

@@ -173,23 +173,52 @@ def test_rounds_that_a_ready_text_covers(
     assert covered_rounds(plain_task(owner_history=history)) == expected
 
 
+def history_of(*marks: State | None) -> tuple[OwnerFeedback, ...]:
+    return tuple(OwnerFeedback(text="x", corrects=mark) for mark in marks)
+
+
 @pytest.mark.parametrize(
     ("changes", "expected"),
     [
-        (SAVED_TEXTS, 3),
-        # The design is dropped: only the rounds of the specification stay done.
-        ({"spec": "s"}, 1),
-        ({"design": "d"}, 3),
+        (SAVED_TEXTS, {1, 2, 3}),
+        # The design is dropped: only the comment about the specification stays done.
+        ({"spec": "s"}, {2}),
+        ({"design": "d"}, {1, 2, 3}),
         # The numbers of dropped texts do not count.
-        ({}, 0),
+        ({}, set()),
     ],
 )
 def test_done_rounds_follow_the_saved_texts(
-    changes: dict[str, Any], expected: int
+    changes: dict[str, Any], expected: set[int]
 ) -> None:
-    task = plain_task(**changes, spec_rounds=1, design_rounds=3)
+    history = history_of("design", "analyze", None)
+    task = plain_task(**changes, owner_history=history, spec_rounds=3, design_rounds=3)
 
     assert done_rounds(task) == expected
+
+
+@pytest.mark.parametrize(
+    ("marks", "expected"),
+    [
+        (["design", "analyze"], {2}),
+        # Also answers and feedback about a PR stay open, before and between.
+        ([None, "analyze", "design", None, "analyze"], {2, 5}),
+        (["design"], set()),
+    ],
+)
+def test_a_specification_works_in_only_the_comments_about_it(
+    marks: list[State | None], expected: set[int]
+) -> None:
+    task = plain_task(spec="s", owner_history=history_of(*marks), spec_rounds=5)
+
+    assert done_rounds(task) == expected
+
+
+def test_a_later_comment_is_not_worked_in() -> None:
+    history = history_of("analyze", "analyze")
+    task = plain_task(spec="s", owner_history=history, spec_rounds=1)
+
+    assert done_rounds(task) == {1}
 
 
 @pytest.mark.parametrize(

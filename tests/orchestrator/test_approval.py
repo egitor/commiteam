@@ -769,13 +769,15 @@ def test_a_comment_from_analyze_is_done_after_the_new_plan(
     assert_all_done(approve_and_build(world, command), 1)
 
 
-def test_a_comment_stays_one_when_its_planner_is_removed(
+def test_a_comment_on_a_removed_design_stays_open(
     waiting: Task, world: World, command: Owner, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     world.save_config(architect=None)
     world.save_config_with(max_attempts=1)
     world.restart()
     comment(command, monkeypatch, COMMENT)
+    # A comment on a plan also without its planner: a new design can work it in.
+    assert world.task().owner_history[0].corrects == "design"
     world.steps(1)  # The step design has no role.
     world.agents.add("engineer")
     world.agents.add("check", "failed", "test_zero failed")
@@ -790,7 +792,10 @@ def test_a_comment_stays_one_when_its_planner_is_removed(
     world.steps(3)
 
     engineer, _, reviewer = prompts(world, 3)
-    assert_all_done([engineer, reviewer], 1)
+    # The new specification is not about this comment, and no design has it.
+    for text in (engineer, reviewer):
+        assert round_headings(text) == ["Round 1 of 1"]
+        assert quote(COMMENT) in text
 
 
 def test_a_send_back_after_the_corrected_plan_is_open(
@@ -827,3 +832,67 @@ def test_a_send_back_after_the_corrected_plan_is_open(
         assert "Open rounds count more than the task, the plan" in text
     assert "do what the maintainer asks in the open rounds of" in engineer
     assert "direction of the feedback that counts by these rules" in reviewer
+
+
+EMPTY_INPUT = "Accept empty input too."
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [("Use b.py, not a.py.", EMPTY_INPUT), ("Use b.py.", "Drop b.py.")],
+    ids=["other points", "the same point"],
+)
+def test_a_comment_on_a_dropped_design_stays_open(
+    waiting: Task,
+    world: World,
+    command: Owner,
+    monkeypatch: pytest.MonkeyPatch,
+    first: str,
+    second: str,
+) -> None:
+    comment(command, monkeypatch, first)
+    run_architect(world)
+    comment(command, monkeypatch, second, "--from", "analyze")
+    world.agents.add("analyst", summary=NEW_SPEC)
+    world.steps(1)
+    # A new start of the loop reads what is done from the queue.
+    world.store = SqliteStore(world.store.path, world.clock)
+    world.restart()
+    world.agents.add("architect", summary="No JSON.")
+    world.steps(1)
+    run_architect(world)
+
+    failed, architect = prompts(world, 2)
+    # The failed run changes nothing about what is done.
+    assert failed == architect
+    assert round_headings(architect) == ["Round 1 of 2, open", "Round 2 of 2, done"]
+    assert quote(first) in architect and quote(second) in architect
+    assert quote("One is valid.") in architect and "Change b.py." not in architect
+    assert "which is the specification above" in architect
+    assert "Where two rounds conflict, the later round counts, also if" in architect
+
+    for text in approve_and_build(world, command):
+        assert_all_done([text], 2)
+        assert "Do not carry them out again." in text
+
+
+def test_a_comment_with_only_a_design_saved_is_done_with_the_specification(
+    world: World, command: Owner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world.save_config(analyst=None)
+    world.save_config_with(approve_plan=True)
+    world.restart()
+    world.add()
+    world.steps(1)  # The step analyze has no role.
+    run_architect(world)
+    world.save_config()
+    world.save_config_with(approve_plan=True)
+    world.restart()
+    comment(command, monkeypatch, COMMENT, "--from", "analyze")
+    world.agents.add("analyst", summary=NEW_SPEC)
+    world.steps(1)
+    run_architect(world)
+
+    [architect] = prompts(world, 1)
+    assert_all_done([architect], 1)
+    assert "Change b.py." not in architect

@@ -165,7 +165,8 @@ class Task(BaseModel):
     # The texts of the analyst and of the architect.
     spec: str | None
     design: str | None
-    # How many rounds of owner_history the saved text has worked in. It counts only
+    # How many rounds of owner_history the run of the saved text got. Of them, a
+    # specification makes only the comments about it done. The number counts only
     # while that text is saved, so no drop of a text has to reset it.
     spec_rounds: int = 0
     design_rounds: int = 0

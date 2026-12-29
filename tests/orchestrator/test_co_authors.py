@@ -62,7 +62,7 @@ def test_a_repeated_pair_stays_at_its_first_saved_run() -> None:
     runs = [
         run("claude", "claude-model", minute=9),
         run("codex", "codex-model", minute=5),
-        run("claude", "claude-model", minute=1),
+        run("claude", "claude-model", minute=10),
     ]
 
     assert co_author_lines(runs) == [CLAUDE_LINE, CODEX_LINE]

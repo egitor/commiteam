@@ -20,6 +20,17 @@ def arguments_refusal(
     return None
 
 
+GITLAB_REFUSAL = (
+    "`add --issue` is not possible yet with a GitLab project. Give a title and the "
+    "text on stdin, and `--closes NUMBER`."
+)
+
+
+def host_refusal(*, gitlab: bool) -> str | None:
+    """Why no issue can be read from the git host of the project. None: it can."""
+    return GITLAB_REFUSAL if gitlab else None
+
+
 def issue_refusal(number: int, issue: Issue) -> str | None:
     """Why the issue cannot become a task. None: it can."""
     # First, so that a closed pull request is called a pull request.

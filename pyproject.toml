@@ -38,7 +38,7 @@ ignore = [
     "ISC004", # Texts in lists are split over lines on purpose.
     "RUF001", # The tests use look-alike characters on purpose.
     "S101", # `assert` is normal in tests, and mypy needs it in some places.
-    "S310", # All URLs start with a constant https address.
+    "S310", # A URL starts with a constant https address or one the configuration checked.
     "S603", "S607", # The platform starts git and sbx by name, never through a shell.
     "S608", # Only text from the code goes into SQL. Values go in as parameters.
 ]

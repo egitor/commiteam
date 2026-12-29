@@ -798,16 +798,17 @@ class Orchestrator:
         """The maintainer can change the configuration while the loop works.
 
         The workflow and the roles count from the next step. Another repository,
-        state folder or GitHub needs a new start of the loop.
+        state folder or git host needs a new start of the loop.
         """
         config = read_config(self.config_file)
-        if (config.repo, config.state_dir, config.github) != (
+        if (config.repo, config.state_dir, config.gitlab, config.github) != (
             self.config.repo,
             self.config.state_dir,
+            self.config.gitlab,
             self.config.github,
         ):
             raise OtherDestination(
-                "repo, state_dir or github changed in the configuration: "
+                "repo, state_dir, gitlab or github changed in the configuration: "
                 "restart the loop"
             )
         self.config = config

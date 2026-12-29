@@ -141,7 +141,7 @@ def confirms(before: Pull, answer: Pull, body: str) -> bool:
 
 def pull_title(title: str) -> str:
     """The title of the PR: the title of the task, cut, and without closing forms."""
-    # Cut first: the rule is about the text that GitHub gets.
+    # Cut first: the rule is about the text that the host gets.
     return _without_closing_forms(title[:TITLE_LENGTH])
 
 
@@ -248,7 +248,7 @@ def update_action(
 
 
 def still_shows_earlier(pull: Pull, base: str, new: str, earlier: str) -> bool:
-    """Does GitHub still show the commit from before the push? Only with the right
+    """Does the host still show the commit from before the push? Only with the right
     target: else the PR was changed."""
     return pull.base == base and commit_on_pull(pull.head, new, earlier) == "earlier"
 
@@ -366,7 +366,7 @@ class Publisher:
     def _find_earlier_pull(self, task: Task) -> Task | None:
         """Look for a PR that was opened before a crash. Return the task, with the PR
         if there is one, or None if the publish step must end here."""
-        # GitHub could create the PR before a crash, and its number was lost.
+        # The host could create the PR before a crash, and its number was lost.
         # The branch name belongs to one run, so a PR with it is ours.
         found = self.github.find_pull(_branch(task))
         if found is None:
@@ -423,7 +423,8 @@ class Publisher:
             self._refuse_unchanged(task)
             return self._open_new_pull(task, check, approval, protected)
         # The maintainer could protect more files after the PR was opened.
-        if not self._accept_pull(task, check, approval, protected):
+        pull = self.open_pull.publish_pull(task)
+        if not self._accept_pull(task, pull, check, approval, protected):
             return None
         self._refuse_unchanged(task)
         return task
@@ -461,7 +462,8 @@ class Publisher:
             return None
         task = task.model_copy(update={"pull": pull_id})
         # It can be an older PR that find_pull() missed, with another text.
-        if not self._accept_pull(task, check, approval, protected):
+        pull = self.open_pull.opened_pull(task)
+        if not self._accept_pull(task, pull, check, approval, protected):
             return None
         return task
 
@@ -576,13 +578,13 @@ class Publisher:
     def _accept_pull(
         self,
         task: Task,
+        pull: Pull,
         check: Artifact | None,
         approval: Artifact | None,
         protected: list[str],
     ) -> bool:
         """Check that the PR has the checked commit and the right target, then give it
         the whole description. Return False if the publish step must end here."""
-        pull = self.open_pull.publish_pull(task)
         problem = pull_problem(pull, self.config.workflow.base, _head(task))
         if problem == "ended":
             self.open_pull.closed(task, pull)

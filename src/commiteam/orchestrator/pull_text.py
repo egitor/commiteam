@@ -11,7 +11,7 @@ from commiteam.orchestrator.text import PART_LENGTHS, _block, _lf, _sections, _v
 from commiteam.runner.artifact import Artifact
 from commiteam.runner.zones import Zones
 
-# GitHub refuses a longer body.
+# GitHub refuses a longer body. GitLab allows more, and both get the same text.
 GITHUB_BODY_LENGTH = 65_536
 # A full description is cut to this length. Only the sentence about a cut list of files
 # comes on top, so that it cuts nothing else.
@@ -48,7 +48,7 @@ REPORT_OTHER_COMMIT = (
 
 
 def closing_line(issue: int) -> str:
-    """With it, GitHub closes the issue when the PR is merged."""
+    """With it, the git host closes the issue when the PR is merged."""
     return f"Closes #{issue}"
 
 

@@ -3,7 +3,6 @@
 import base64
 import http.client
 import json
-import re
 import time
 import urllib.error
 import urllib.parse
@@ -12,8 +11,15 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal
 
-from commiteam.orchestrator.git_host import Issue, Merge, MissingBranch, Pull
-from commiteam.runner.process import RunError, call
+from commiteam.orchestrator.git_host import (
+    Issue,
+    Merge,
+    NoRedirect,
+    Pull,
+    read_while,
+)
+from commiteam.orchestrator.git_remote import GitRemote, git_env
+from commiteam.runner.process import RunError
 
 API = "https://api.github.com"
 TIMEOUT_S = 30
@@ -29,14 +35,7 @@ class ApiError(RunError):
         self.status = status
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    """The API redirects when a repository or an issue moved. A person must see
-    that."""
-
-    def redirect_request(self, *args: Any, **kwargs: Any) -> None:
-        return None
-
-
+_NoRedirect = NoRedirect
 _opener = urllib.request.build_opener(_NoRedirect)
 
 
@@ -67,54 +66,19 @@ class GitHub:
     def __init__(self, repo: str, token: str, *, remote: str | None = None) -> None:
         self._repo = repo
         self._token = token
-        self._remote = remote or f"https://github.com/{repo}.git"
+        self._login = base64.b64encode(f"x-access-token:{token}".encode()).decode()
+        url = remote or f"https://github.com/{repo}.git"
+        self._remote = GitRemote(url, "GitHub", self._git_env, (token, self._login))
 
     def fetch(self, root: Path, base: str, ref: str) -> str:
         """Set the local ref to the remote branch base. Return its commit."""
-        source = f"refs/heads/{base}"
-        try:
-            self._git(
-                root,
-                *("fetch", "--quiet", "--no-tags", "--no-recurse-submodules"),
-                *("--no-write-fetch-head", "--no-auto-maintenance"),
-                *(self._remote, f"+{source}:{ref}"),
-            )
-        except RunError as error:
-            try:
-                exists = self._git(root, "ls-remote", "--heads", self._remote, source)
-            except RunError:
-                raise error from None
-            if not exists:
-                raise MissingBranch(
-                    f"the branch {base} does not exist on GitHub"
-                ) from error
-            raise
-        return self._git(root, "rev-parse", "--verify", f"{ref}^{{commit}}")
+        return self._remote.fetch(root, base, ref)
 
     def push(
         self, root: Path, commit: str, branch: str, *, expected: str | None = None
     ) -> None:
         """Push a fast-forward to an agent branch, optionally from an exact head."""
-        # A refspec has its own syntax: "+" forces, an empty commit deletes the branch
-        # and ":" starts another target.
-        if not re.fullmatch(r"agent/[\w./-]+", branch, re.ASCII):
-            raise ValueError(f"not an agent branch: {branch!r}")
-        if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", commit):
-            raise ValueError(f"not a full commit id: {commit!r}")
-        ref = f"refs/heads/{branch}"
-        lease: tuple[str, ...] = ()
-        if expected is not None:
-            if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", expected):
-                raise ValueError(f"not a full expected commit id: {expected!r}")
-            # An explicit lease guards the old ref, but also allows rewrites.
-            self._git(root, "merge-base", "--is-ancestor", expected, commit)
-            lease = (f"--force-with-lease={ref}:{expected}",)
-        self._git(
-            root,
-            *("push", "--quiet", "--no-follow-tags", "--recurse-submodules=no"),
-            *lease,
-            *(self._remote, f"{commit}:{ref}"),
-        )
+        self._remote.push(root, commit, branch, expected=expected)
 
     def open_pull(self, branch: str, base: str, title: str, body: str) -> int:
         """Create a pull request, or find the open one. Return its number."""
@@ -206,17 +170,17 @@ class GitHub:
     def pull(self, number: int) -> Pull:
         return _pull(self._api("GET", f"pulls/{number}"))
 
+    def pull_after_open(self, number: int, commit: str) -> Pull:
+        return self.pull(number)
+
     def pull_after_push(self, number: int, old: str) -> Pull:
         """Read a pull request after a push. GitHub can show the old commit for a
         moment, so wait for the new one, but not for long."""
-        for attempt in range(MERGE_TRIES):
-            if attempt:
-                time.sleep(MERGE_WAIT_S)
-            pull = self.pull(number)
-            # A closed pull request does not follow its branch.
-            if pull.head != old or pull.state != "open":
-                break
-        return pull
+        # A closed pull request does not follow its branch.
+        return read_while(
+            lambda: self.pull(number),
+            lambda pull: pull.head == old and pull.state == "open",
+        )
 
     def edit_pull(self, number: int, body: str) -> Pull:
         """Change the description and read back the pull request GitHub saved."""
@@ -229,30 +193,15 @@ class GitHub:
             raise RunError(_issue_problem(number, error.status, str(error))) from error
         return _issue(answer, number)
 
-    def _git(self, root: Path, *args: str) -> str:
-        return call("git", "-C", str(root), *args, env=self._git_env()).strip()
-
     def _git_env(self) -> dict[str, str]:
-        """Pass the token in the environment: arguments are visible in errors and ps."""
-        login = base64.b64encode(f"x-access-token:{self._token}".encode()).decode()
-        config = {
-            "http.https://github.com/.extraHeader": f"Authorization: Basic {login}",
-            "http.followRedirects": "false",
-            "credential.helper": "",
-            "core.hooksPath": "/dev/null",
-        }
-        env = {
-            # The settings of the maintainer can rewrite the URL (url.<x>.insteadOf).
-            "GIT_CONFIG_GLOBAL": "/dev/null",
-            "GIT_CONFIG_NOSYSTEM": "1",
-            # An empty value also turns off SSH_ASKPASS and the helper of an editor.
-            "GIT_ASKPASS": "",
-            "GIT_TERMINAL_PROMPT": "0",
-            "GIT_CONFIG_COUNT": str(len(config)),
-        }
-        for i, (key, value) in enumerate(config.items()):
-            env |= {f"GIT_CONFIG_KEY_{i}": key, f"GIT_CONFIG_VALUE_{i}": value}
-        return env
+        return git_env(
+            {
+                "http.https://github.com/.extraHeader": (
+                    f"Authorization: Basic {self._login}"
+                ),
+                "http.followRedirects": "false",
+            }
+        )
 
     def _api(self, method: str, path: str, body: dict[str, str] | None = None) -> Any:
         request = urllib.request.Request(

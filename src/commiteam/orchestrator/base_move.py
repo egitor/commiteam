@@ -193,7 +193,7 @@ class MovedBase:
 
     @property
     def base_ref(self) -> str:
-        """The fresh base branch from GitHub, in the repository of the maintainer."""
+        """The fresh base branch from the host, in the repository of the maintainer."""
         return f"commiteam/{self.config.workflow.base}"
 
     def fetch_base(self) -> str:

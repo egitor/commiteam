@@ -16,7 +16,7 @@ A mistake in `config.yaml` or in the role files does not end a running loop. The
 - **A step that runs.** It is not stopped, and its result is saved. If `run()` raises an error, the loop reads the files again. If they are wrong now, it waits. If not, the error counts as before.
 - **The queue.** The wait is not a pause ([ADR 0011](0011-pause-at-limits-and-errors.md)) and not an attempt. It changes no task, and the queue saves nothing about it.
 
-Another `repo`, `state_dir` or `github` still ends the loop.
+Another `repo`, `state_dir`, `github` or `gitlab` still ends the loop, also a change from one git host to the other.
 
 ## Options
 

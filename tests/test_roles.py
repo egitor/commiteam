@@ -417,7 +417,8 @@ def save_config(folder: Path, data: dict[str, Any]) -> Path:
 
 def test_valid_config(tmp_path: Path) -> None:
     loaded = load_config(save_config(tmp_path, VALID_CONFIG)).model_dump()
-    assert loaded == VALID_CONFIG | {"notify_command": None, "reserve": None}
+    absent = {"gitlab": None, "notify_command": None, "reserve": None}
+    assert loaded == VALID_CONFIG | absent
 
 
 @pytest.mark.parametrize("command", [None, ["notify", "--to", "phone"]])
@@ -611,3 +612,94 @@ def test_missing_sandbox_field_is_refused(tmp_path: Path, field: str) -> None:
 def test_bad_config_value_is_refused(tmp_path: Path, change: dict[str, Any]) -> None:
     with pytest.raises(ValueError):
         load_config(save_config(tmp_path, VALID_CONFIG | change))
+
+
+GITLAB: dict[str, Any] = {
+    "url": "https://gitlab.com",
+    "project": "group/name",
+    "token_command": ["print-token"],
+}
+
+
+def gitlab_config(**change: Any) -> dict[str, Any]:
+    data = {key: value for key, value in VALID_CONFIG.items() if key != "github"}
+    return data | {"publish": {"merge": "manual"}, "gitlab": GITLAB | change}
+
+
+@pytest.mark.parametrize(
+    ("url", "saved"),
+    [
+        ("https://gitlab.com", "https://gitlab.com"),
+        ("https://GitLab.example.com:8443/", "https://gitlab.example.com:8443"),
+        ("https://[2001:db8::1]:65535", "https://[2001:db8::1]:65535"),
+    ],
+)
+def test_gitlab_server(tmp_path: Path, url: str, saved: str) -> None:
+    config = load_config(save_config(tmp_path, gitlab_config(url=url)))
+    assert config.github is None and config.gitlab is not None
+    assert (config.gitlab.url, config.gitlab.ca_file) == (saved, None)
+
+
+def test_gitlab_project_with_subgroups_and_ca_file(tmp_path: Path) -> None:
+    data = gitlab_config(project="group/sub.group/my_name-2", ca_file="~/ca.pem")
+    config = load_config(save_config(tmp_path, data))
+    assert config.gitlab is not None
+    assert config.gitlab.project == "group/sub.group/my_name-2"
+    assert config.gitlab.ca_file == "~/ca.pem"
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("url", "http://gitlab.com"),
+        ("url", "https://example.com/gitlab"),
+        ("url", "https://user:secret@example.com"),
+        ("url", "https://example.com?x=1"),
+        ("url", "https://example.com:0"),
+        ("url", "https://example.com:65536"),
+        ("url", "gitlab.com"),
+        ("url", "https://gitlab.com\n"),
+        ("project", "name"),
+        ("project", "/group/name"),
+        ("project", "group/name/"),
+        ("project", "group/name.git"),
+        ("project", "group/../name"),
+        ("project", "group/na me"),
+        ("token_command", []),
+        ("ca_file", "certs/ca.pem"),
+        ("extra", 1),
+    ],
+)
+def test_bad_gitlab_value_is_refused(tmp_path: Path, field: str, value: Any) -> None:
+    with pytest.raises(ValueError, match=f"gitlab.{field}") as caught:
+        load_config(save_config(tmp_path, gitlab_config(**{field: value})))
+    assert "secret" not in str(caught.value)
+
+
+@pytest.mark.parametrize("field", GITLAB)
+def test_missing_gitlab_field_is_refused(tmp_path: Path, field: str) -> None:
+    data = gitlab_config()
+    data["gitlab"] = {key: value for key, value in GITLAB.items() if key != field}
+    with pytest.raises(ValueError, match=f"gitlab.{field}"):
+        load_config(save_config(tmp_path, data))
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        VALID_CONFIG | {"gitlab": GITLAB, "publish": {"merge": "manual"}},
+        gitlab_config() | {"github": None},
+        {key: value for key, value in gitlab_config().items() if key != "gitlab"},
+        gitlab_config() | {"gitlab": None},
+    ],
+    ids=["both", "both-one-empty", "none", "empty"],
+)
+def test_config_has_one_git_host(tmp_path: Path, data: dict[str, Any]) -> None:
+    with pytest.raises(ValueError, match="exactly one of the keys github and gitlab"):
+        load_config(save_config(tmp_path, data))
+
+
+def test_gitlab_refuses_the_automatic_merge(tmp_path: Path) -> None:
+    data = gitlab_config() | {"publish": {"merge": "auto"}}
+    with pytest.raises(ValueError, match=r"only the maintainer merges.*manual"):
+        load_config(save_config(tmp_path, data))

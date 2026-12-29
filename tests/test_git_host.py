@@ -1,7 +1,8 @@
 """The rules that every git host keeps. The tests use only the interface GitHost.
 
-Only the preparation knows that the host is GitHub: git works with a local repository
-and the REST API is a fake HTTPS handler.
+Only the preparation knows which host it is: git works with a local repository and the
+REST API is a fake HTTPS handler. The rules of merge() and issue() are only for GitHub:
+the adapter for GitLab refuses both.
 """
 
 import base64
@@ -17,18 +18,24 @@ from urllib.response import addinfourl
 
 import pytest
 
-from commiteam.orchestrator import github
-from commiteam.orchestrator.git_host import GitHost, Issue, Merge, Pull
+from commiteam.orchestrator import git_remote, github, gitlab
+from commiteam.orchestrator.git_host import GitHost, Issue, Merge, NoRedirect, Pull
 from commiteam.orchestrator.github import GitHub
+from commiteam.orchestrator.gitlab import GitLab
 from commiteam.runner.process import RunError, call
 
 TOKEN = "fake-token-for-tests"
-LOGIN = base64.b64encode(f"x-access-token:{TOKEN}".encode()).decode()
+LOGINS = [
+    base64.b64encode(f"{user}:{TOKEN}".encode()).decode()
+    for user in ("x-access-token", "oauth2")
+]
 COMMIT = "a" * 40
 OTHER = "b" * 40
 BASE = "c" * 40
 REF = "refs/heads/commiteam/main"
 PULLS = "https://api.github.com/repos/owner/name/pulls"
+SERVER = "https://gitlab.example.com"
+MERGE_REQUESTS = f"{SERVER}/api/v4/projects/owner%2Fname/merge_requests"
 # A tip of the base that no test may read.
 UNREAD = "unread"
 
@@ -142,6 +149,29 @@ class FakeApi(urllib.request.HTTPSHandler):
         return [{"number": 7, "state": _json(self.pull)["state"]}]
 
 
+class FakeGitLabApi(FakeApi):
+    """GitLab with at most one merge request, number 7."""
+
+    def _answer(self, request: str, data: Any) -> tuple[int, Any]:
+        if request == f"POST {MERGE_REQUESTS}":
+            if self.pull:
+                return 409, {"message": ["Another open merge request exists"]}
+            new = json.loads(data)
+            base, body = new["target_branch"], new["description"]
+            self.pull = Pull("open", COMMIT, base, None, body)
+            return 201, {"iid": 7}
+        if request == f"GET {MERGE_REQUESTS}?source_branch=agent%2F1&per_page=100":
+            entry = {
+                "iid": 7,
+                "state": "opened",
+                "source_branch": "agent/1",
+                "source_project_id": 1,
+                "target_project_id": 1,
+            }
+            return 200, [entry] if self.pull else []
+        raise AssertionError(f"unexpected request: {request}")
+
+
 def _json(pull: Pull) -> dict[str, Any]:
     return {
         "state": "open" if pull.state == "open" else "closed",
@@ -154,12 +184,23 @@ def _json(pull: Pull) -> dict[str, Any]:
     }
 
 
+@pytest.fixture(params=["github", "gitlab"])
+def kind(request: pytest.FixtureRequest) -> str:
+    return str(request.param)
+
+
+only_github = pytest.mark.parametrize("kind", ["github"], indirect=True)
+
+
 @pytest.fixture
-def api(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeApi]:
+def api(kind: str, monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeApi]:
     """No test here merges or waits."""
-    api = FakeApi()
-    opener = urllib.request.build_opener(github._NoRedirect, api)
-    monkeypatch.setattr(github, "_opener", opener)
+    api = FakeApi() if kind == "github" else FakeGitLabApi()
+    opener = urllib.request.build_opener(NoRedirect, api)
+    if kind == "github":
+        monkeypatch.setattr(github, "_opener", opener)
+    else:
+        monkeypatch.setattr(gitlab, "_opener", lambda _: opener)
     waits: list[float] = []
     monkeypatch.setattr("time.sleep", waits.append)
     yield api
@@ -177,7 +218,9 @@ def prepare(api: FakeApi) -> Callable[[Pull, str | None], None]:
 
 
 @pytest.fixture
-def host(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[GitHost]:
+def host(
+    kind: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[GitHost]:
     """The host of the repository in the folder "remote". It never shows the token."""
     shown: list[str] = []
 
@@ -189,11 +232,15 @@ def host(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[GitHost]:
             shown.append(str(error))
             raise
 
-    monkeypatch.setattr(github, "call", spy)
-    yield GitHub("owner/name", TOKEN, remote=str(tmp_path / "remote"))
+    monkeypatch.setattr(git_remote, "call", spy)
+    remote = str(tmp_path / "remote")
+    if kind == "github":
+        yield GitHub("owner/name", TOKEN, remote=remote)
+    else:
+        yield GitLab(SERVER, "owner/name", TOKEN, remote=remote)
     for text in shown:
-        assert TOKEN not in text
-        assert LOGIN not in text
+        for secret in (TOKEN, *LOGINS):
+            assert secret not in text
 
 
 @pytest.fixture
@@ -202,7 +249,7 @@ def no_git(host: GitHost, monkeypatch: pytest.MonkeyPatch) -> None:
     def no_git(*command: str, env: dict[str, str]) -> str:
         raise AssertionError("git must not start")
 
-    monkeypatch.setattr(github, "call", no_git)
+    monkeypatch.setattr(git_remote, "call", no_git)
 
 
 @pytest.mark.usefixtures("no_git")
@@ -295,6 +342,7 @@ def test_push_with_expected_head_is_repeatable(host: GitHost, root: Path) -> Non
         "merged",
     ],
 )
+@only_github
 def test_merge_of_another_state(
     host: GitHost,
     prepare: Callable[[Pull, str | None], None],
@@ -311,6 +359,7 @@ def test_merge_of_another_state(
     assert host.pull(7) == pull
 
 
+@only_github
 def test_merge_asks_stop_before_it_merges(
     host: GitHost, prepare: Callable[[Pull, str | None], None]
 ) -> None:
@@ -331,6 +380,7 @@ def test_open_pull_finds_the_one_from_before_a_crash(host: GitHost) -> None:
     assert host.find_pull("agent/1") == 7
 
 
+@only_github
 @pytest.mark.usefixtures("api")
 def test_issue_is_read_as_often_as_asked(host: GitHost) -> None:
     for _ in range(2):

@@ -76,7 +76,7 @@ def _visible(path: str) -> str:
 
 
 def _lf(text: str) -> str:
-    # The web page of GitHub saves other line ends.
+    # The web pages of git hosts save other line ends.
     return re.sub("\r+\n", "\n", text)
 
 

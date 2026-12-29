@@ -1,15 +1,36 @@
-"""What the platform needs from the git host. github.py implements it."""
+"""What the platform needs from the git host, and the rules that the adapters share.
+github.py and gitlab.py implement it."""
 
+import time
+import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, Protocol
+from typing import Any, Literal, Protocol
 
 from commiteam.runner.process import RunError
+
+# A host can show the commit from before a push for a moment.
+READS = 6
+READ_WAIT_S = 5
 
 
 class MissingBranch(RunError):
     """The remote confirmed that a branch is missing."""
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """An API redirects when a repository or an issue moved. A person must see
+    that, and the token must not follow."""
+
+    def redirect_request(self, *args: Any, **kwargs: Any) -> None:
+        return None
+
+
+def hide(text: str, secrets: tuple[str, ...]) -> str:
+    for secret in secrets:
+        text = text.replace(secret, "***")
+    return text
 
 
 # "refused": a conflict, or the pull request is closed. "stopped": stop() said so.
@@ -23,9 +44,22 @@ class Pull:
     state: Literal["open", "merged", "closed"]
     head: str
     base: str
-    # GitHub computes this in the background. Until then it is None.
+    # GitHub computes this in the background. Until then it is None. It stays None
+    # for a host that does not merge for the platform.
     mergeable: bool | None
     body: str
+
+
+def read_while(read: Callable[[], Pull], outdated: Callable[[Pull], bool]) -> Pull:
+    """Read a pull request again while it is outdated, but not for long. Return the
+    last one that was read."""
+    for attempt in range(READS):
+        if attempt:
+            time.sleep(READ_WAIT_S)
+        pull = read()
+        if not outdated(pull):
+            break
+    return pull
 
 
 @dataclass(frozen=True)
@@ -76,11 +110,16 @@ class GitHost(Protocol):
     ) -> Merge:
         """Squash and merge exactly this commit into exactly this base.
 
-        stop() is asked right before each request that merges.
+        stop() is asked right before each request that merges. A host on which only
+        the maintainer merges raises RunError.
         """
         ...
 
     def pull(self, number: int) -> Pull: ...
+
+    def pull_after_open(self, number: int, commit: str) -> Pull:
+        """Read a pull request right after its creation. It should show commit."""
+        ...
 
     def pull_after_push(self, number: int, old: str) -> Pull:
         """Read a pull request after a push that moved its branch away from old."""
@@ -93,6 +132,7 @@ class GitHost(Protocol):
     def issue(self, number: int) -> Issue:
         """Read an issue, open or closed, or the pull request with this number.
 
-        Raise RunError with a message for the maintainer if the host does not give it.
+        Raise RunError with a message for the maintainer if the host does not give it,
+        also if the adapter cannot read issues yet.
         """
         ...

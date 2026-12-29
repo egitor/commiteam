@@ -327,6 +327,9 @@ class FakeGitHub:
             pull["body"],
         )
 
+    def pull_after_open(self, number: int, commit: str) -> Pull:
+        return self.pull(number)
+
     def pull_after_push(self, number: int, old: str) -> Pull:
         for _ in range(3):
             pull = self.pull(number)

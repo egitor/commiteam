@@ -78,6 +78,11 @@ class OpenPull:
                 raise _pending_description(task, str(error)) from error
             raise
 
+    def opened_pull(self, task: Task) -> Pull:
+        """The PR that was just created. It should have the head of the task."""
+        assert task.pull is not None
+        return self.github.pull_after_open(task.pull, _head(task))
+
     def verify_revision_pull(self, task: Task, pull: Pull, expected: str) -> None:
         if reason := pull_refusal(task, pull, self.config.workflow.base, expected):
             raise Stop(reason)

@@ -94,6 +94,15 @@ github:
   # Prints the token. The token itself is in the macOS Keychain, never in this file.
   token_command: [security, find-generic-password, -s, commiteam-github-example, -w]
 
+# For a project on GitLab, delete the block github above and use this one. Only you
+# merge there, so publish.merge must be manual. ca_file is optional: it is for a server
+# with a certificate of your company.
+# gitlab:
+#   url: https://gitlab.com
+#   project: your-group/your-subgroup/example
+#   token_command: [security, find-generic-password, -s, commiteam-gitlab-example, -w]
+#   ca_file: ~/certs/company.pem
+
 # Optional: gets a short message on stdin when the platform needs you.
 # notify_command: [/Users/me/bin/notify-me]
 

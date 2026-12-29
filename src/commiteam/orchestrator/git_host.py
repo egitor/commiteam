@@ -48,6 +48,9 @@ class Pull:
     # for a host that does not merge for the platform.
     mergeable: bool | None
     body: str
+    # The branch of this repository that the PR comes from, "" for one from a fork.
+    # None: the adapter does not say.
+    branch: str | None = None
 
 
 def read_while(read: Callable[[], Pull], outdated: Callable[[Pull], bool]) -> Pull:
@@ -87,6 +90,11 @@ class GitHost(Protocol):
 
         The same push a second time is no error.
         """
+        ...
+
+    def branch_tip(self, root: Path, branch: str) -> str | None:
+        """The last commit of this branch on the host, as git sees it. None: there is
+        no branch. A PR can show an older commit for a while."""
         ...
 
     def open_pull(self, branch: str, base: str, title: str, body: str) -> int:

@@ -165,9 +165,13 @@ class Orchestrator:
         store: Store,
         github: GitHost,
         channel: Callable[[Config], Channel | None] = lambda _: None,
+        *,
+        loaded: Config | None = None,
     ) -> None:
         self.config_file = config_file
-        self.config = read_config(config_file)
+        # The adapter in github comes from loaded. A change of the file since then
+        # must end the loop at the first reload, so it must not be the baseline.
+        self.config = loaded or read_config(config_file)
         self.root = Path(self.config.repo).expanduser()
         self.state_dir = Path(self.config.state_dir).expanduser()
         self.store = store
@@ -309,7 +313,7 @@ class Orchestrator:
         expected = revision.expected_head(task)
         assert task.pull is not None and task.branch and expected is not None
         try:
-            pull = self.github.pull(task.pull)
+            pull = self.open_pull.read(task)
         except RunError as error:
             raise RunError(
                 f"Cannot read PR #{task.pull}: {error}. Restore access to the git "
@@ -324,6 +328,10 @@ class Orchestrator:
             self.open_pull.verify_revision_pull(task, pull, expected)
         except Stop as error:
             raise ValueError(str(error)) from error
+        except Pause as pause:
+            raise ValueError(
+                f"{pause} Run `send-back {task.id}` again later."
+            ) from pause
         if reason := revision.tip_refusal(task, git.tip(self.root, task.branch)):
             raise ValueError(reason)
         if not self.store.send_back(

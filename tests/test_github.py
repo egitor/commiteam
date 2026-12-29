@@ -96,9 +96,9 @@ def spy_on_git(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, dict[str, str
     """Collect the arguments and the environment of every git process."""
     seen: list[tuple[str, dict[str, str]]] = []
 
-    def spy(*command: str, env: dict[str, str]) -> str:
+    def spy(*command: str, env: dict[str, str], unset: tuple[str, ...]) -> str:
         seen.append((" ".join(command), env))
-        return call(*command, env=env)
+        return call(*command, env=env, unset=unset)
 
     monkeypatch.setattr(git_remote, "call", spy)
     return seen

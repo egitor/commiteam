@@ -35,6 +35,7 @@ from .world import (
     check_forward,
     code_roles,
     command_block,
+    commit,
     commit_change,
     diverge,
     during_the_push,
@@ -279,6 +280,66 @@ def test_github_shows_the_old_commit_after_a_push(
         return
     assert task.state == "publish" and task.not_before is not None
     assert task.note is not None and "still shows the previous head" in task.note
+
+
+@pytest.mark.parametrize("base_moves", [False, True])
+def test_previous_head_that_stays_is_no_commit_of_somebody_else(
+    world: World,
+    send_back: Callable[..., tuple[int, str]],
+    monkeypatch: pytest.MonkeyPatch,
+    base_moves: bool,
+) -> None:
+    """The host shows it also when the publish step starts again."""
+    revise(world, send_back, OPEN_CHANGE, OPEN_CHANGE | {"src/b.py": "b"})
+    push = world.github.push
+
+    def push_and_delay(*args: Any, **options: Any) -> None:
+        push(*args, **options)
+        world.github.stale_reads = 1000
+
+    monkeypatch.setattr(world.github, "push", push_and_delay)
+    world.steps(1)
+    if base_moves:
+        world.github.move_base()
+    for _ in range(2):
+        task = world.task()
+        assert task.state == "publish" and task.not_before is not None
+        assert task.note is not None
+        assert "the git host still shows the previous head" in task.note
+        world.clock.time = task.not_before
+        world.steps(1)
+
+    world.github.stale_reads = 0
+    monkeypatch.setattr(world.github, "push", push)
+    task = world.task()
+    assert task.not_before is not None
+    world.clock.time = task.not_before
+    if base_moves:
+        world.agents.add("check")
+        world.steps(3)
+    else:
+        world.steps(1)
+    task = world.task()
+    assert task.state == "waits_merge"
+    assert world.github.pull(1).head == task.head_sha
+
+
+def test_branch_that_cannot_be_read_pauses_a_moved_base(world: World) -> None:
+    """The PR shows another commit, and nobody can say why."""
+    waiting_pull(world, "reviewer")
+    world.github.pushed[PULL_BRANCH] = commit(world.root, world.github.base, "side")
+    world.github.move_base()
+    world.github.fail = "branch_tip"
+    settle = world.github.pull
+    # The read of the loop shows the old commit, the next one the new commit.
+    reads = [replace(settle(1), head=world.task().head_sha or "")]
+    world.github.pull = lambda number: reads.pop() if reads else settle(number)  # type: ignore[method-assign]
+
+    world.loop.refresh()
+
+    task = world.task()
+    assert task.state != "needs_owner" and task.not_before is not None
+    assert task.note is not None and "its branch cannot be read" in task.note
 
 
 @pytest.mark.usefixtures("revision")

@@ -406,7 +406,8 @@ def _channel(config: Config) -> Channel | None:
 
 
 def _start_loop(args: argparse.Namespace, config: Config, store: Store) -> Orchestrator:
-    return Orchestrator(args.config, store, _git_host(config), _channel)
+    host = _git_host(config)
+    return Orchestrator(args.config, store, host, _channel, loaded=config)
 
 
 def _show_status(args: argparse.Namespace, config: Config, store: Store) -> None:
@@ -754,7 +755,8 @@ def _settle(config: Path, store: Store, id: int) -> tuple[Task, bool]:
 
 
 def _orchestrator(config: Path, store: Store) -> Orchestrator:
-    return Orchestrator(config, store, _git_host(load_config(config)))
+    loaded = load_config(config)
+    return Orchestrator(config, store, _git_host(loaded), loaded=loaded)
 
 
 def _send_back(config: Path, store: Store, id: int, feedback: str) -> None:

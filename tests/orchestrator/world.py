@@ -254,6 +254,10 @@ class FakeGitHub:
         self.pushed[branch] = commit
         self._done("push")
 
+    def branch_tip(self, root: Path, branch: str) -> str | None:
+        self._start("branch_tip")
+        return self.pushed.get(branch)
+
     def find_pull(self, branch: str) -> int | None:
         self._start("find_pull")
         found = [n for n, pull in self.pulls.items() if pull["branch"] == branch]
@@ -325,6 +329,7 @@ class FakeGitHub:
             pull["base"],
             self.mergeable,
             pull["body"],
+            pull["branch"],
         )
 
     def pull_after_open(self, number: int, commit: str) -> Pull:

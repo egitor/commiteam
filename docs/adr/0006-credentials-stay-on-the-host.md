@@ -4,7 +4,7 @@ Status: accepted.
 
 ## Decision
 
-The host proxy holds the subscription credentials and gives sandboxed agents a stub. Host SSH agent forwarding stays disabled. The orchestrator gets the token of the project's git host, GitHub or GitLab, from a configured host command and passes it to Git in the process environment. The token goes only to the configured server, and no redirect is followed. The clients for both hosts use REST through the Python standard library, without a program such as `gh` or `glab`, which would bring its own settings and login.
+The host proxy holds the subscription credentials and gives sandboxed agents a stub. Host SSH agent forwarding stays disabled. The orchestrator gets the token of the project's git host, GitHub or GitLab, from a configured host command and passes it to Git in the process environment. The token goes only to the configured server, and no redirect is followed. Git does not get the variables of the host that would override these rules or write the token into a trace. The clients for both hosts use REST through the Python standard library, without a program such as `gh` or `glab`, which would bring its own settings and login.
 
 ## Options
 

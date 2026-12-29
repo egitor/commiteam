@@ -10,18 +10,20 @@ import json
 import os
 import ssl
 import subprocess
+import threading
 import urllib.error
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from http.client import HTTPMessage
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 from urllib.response import addinfourl
 
 import pytest
 
 from commiteam.orchestrator import git_remote, gitlab
-from commiteam.orchestrator.git_host import NoRedirect, Pull
+from commiteam.orchestrator.git_host import Pull
 from commiteam.orchestrator.gitlab import GitLab, _title
 from commiteam.runner.process import RunError, call
 
@@ -39,11 +41,10 @@ SEARCH = f"GET {PULLS}?source_branch=agent%2F1&per_page=100"
 REF = "refs/heads/commiteam/main"
 
 
-class FakeApi(urllib.request.HTTPSHandler):
+class FakeApi:
     """Answers in the given order. The rest of urllib is real."""
 
     def __init__(self) -> None:
-        super().__init__()
         self.answers: list[tuple[int, Any] | Exception] = []
         self.requests: list[urllib.request.Request] = []
 
@@ -67,9 +68,11 @@ class FakeApi(urllib.request.HTTPSHandler):
 
 @pytest.fixture
 def api(monkeypatch: pytest.MonkeyPatch) -> FakeApi:
+    """Only the transport is fake: the opener of the adapter stays."""
     api = FakeApi()
-    opener = urllib.request.build_opener(NoRedirect, api)
-    monkeypatch.setattr(gitlab, "_opener", lambda _: opener)
+    monkeypatch.setattr(
+        urllib.request.HTTPSHandler, "https_open", lambda _, req: api.https_open(req)
+    )
     return api
 
 
@@ -92,8 +95,8 @@ def entry(**change: Any) -> dict[str, Any]:
 
 
 def pull(**change: Any) -> tuple[int, Any]:
-    fields = {"iid": 7, "state": "opened", "sha": COMMIT, "target_branch": "main"}
-    return 200, fields | {"description": "Body"} | change
+    fields = entry(sha=COMMIT, target_branch="main", description="Body")
+    return 200, fields | change
 
 
 def open_pull(lab: GitLab, title: str = "Title") -> int:
@@ -345,7 +348,7 @@ def spy_on_git(
     """Run no git. Collect each command with its environment, and fail with error."""
     seen: list[tuple[tuple[str, ...], dict[str, str]]] = []
 
-    def spy(*command: str, env: dict[str, str]) -> str:
+    def spy(*command: str, env: dict[str, str], unset: tuple[str, ...]) -> str:
         seen.append((command, env))
         if error:
             raise RunError(error)
@@ -379,7 +382,6 @@ def test_git_gets_the_token_only_for_the_project(
     lab.fetch(tmp_path, "main", REF)
     command, env = seen[0]
 
-    assert command[:3] == ("env", "-u", "GIT_SSL_NO_VERIFY")
     assert GIT_URL in command
     assert TOKEN not in " ".join(command) and LOGIN not in " ".join(command)
     header = setting(env, "http.extraHeader", GIT_URL, tmp_path)
@@ -399,13 +401,103 @@ def test_variable_that_switches_the_check_off_does_not_reach_git(
     monkeypatch.setenv("GIT_SSL_NO_VERIFY", "")
     shown: list[str] = []
 
-    def spy(*command: str, env: dict[str, str]) -> str:
-        shown.append(call(*command[: command.index("git")], "env", env=env))
+    def spy(*command: str, env: dict[str, str], unset: tuple[str, ...]) -> str:
+        shown.append(call("env", env=env, unset=unset))
         return COMMIT
 
     monkeypatch.setattr(git_remote, "call", spy)
     lab.fetch(tmp_path, "main", REF)
     assert "GIT_SSL_NO_VERIFY" not in shown[0]
+
+
+class GitServer(BaseHTTPRequestHandler):
+    """Sends every request on to another path."""
+
+    seen: ClassVar[list[tuple[str, str | None]]] = []
+
+    def do_GET(self) -> None:
+        self.seen.append((self.path, self.headers["Authorization"]))
+        self.send_response(301 if self.path.startswith("/x.git") else 404)
+        self.send_header("Location", f"/moved{self.path}")
+        self.end_headers()
+
+    def log_message(self, format: str, *args: Any) -> None:
+        pass
+
+
+@pytest.fixture
+def git_url(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
+    monkeypatch.setenv("NO_PROXY", "*")
+    monkeypatch.setenv("no_proxy", "*")
+    GitServer.seen.clear()
+    server = HTTPServer(("127.0.0.1", 0), GitServer)
+    thread = threading.Thread(target=server.serve_forever)
+    thread.start()
+    yield f"http://127.0.0.1:{server.server_port}/x.git"
+    server.shutdown()
+    thread.join()
+    server.server_close()
+
+
+def test_variables_of_the_maintainer_do_not_beat_the_safeguards(
+    git_url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A real git. It gets these variables, for example below `git -c`."""
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    logs = [tmp_path / name for name in ("event", "plain", "perf", "curl")]
+    for name, value in {
+        "GIT_CONFIG_PARAMETERS": f"'http.{git_url}.followRedirects'='true'",
+        "GIT_TRACE2_EVENT": str(logs[0]),
+        "GIT_TRACE2": str(logs[1]),
+        "GIT_TRACE2_PERF": str(logs[2]),
+        "GIT_TRACE2_CONFIG_PARAMS": "http.*",
+        "GIT_TRACE2_ENV_VARS": "GIT_CONFIG_VALUE_0",
+        "GIT_TRACE_CURL": str(logs[3]),
+        "GIT_TRACE_REDACT": "0",
+        "GIT_CURL_VERBOSE": "1",
+    }.items():
+        monkeypatch.setenv(name, value)
+    lab = GitLab(SERVER, PROJECT, TOKEN, remote=git_url)
+
+    with pytest.raises(RunError) as caught:
+        lab.fetch(tmp_path, "main", REF)
+
+    assert GitServer.seen and all(
+        path.startswith("/x.git/") and header == f"Basic {LOGIN}"
+        for path, header in GitServer.seen
+    )
+    assert [log for log in logs if log.exists()] == []
+    assert LOGIN not in str(caught.value)
+
+
+def test_branch_tip_is_of_exactly_this_branch(
+    lab: GitLab, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    listed = f"{OLD}\trefs/heads/x/refs/heads/agent/1\n{COMMIT}\trefs/heads/agent/1"
+
+    def spy(*command: str, env: dict[str, str], unset: tuple[str, ...]) -> str:
+        return listed
+
+    monkeypatch.setattr(git_remote, "call", spy)
+    assert lab.branch_tip(tmp_path, "agent/1") == COMMIT
+    assert lab.branch_tip(tmp_path, "agent/2") is None
+
+
+@pytest.mark.parametrize(
+    ("source", "branch"),
+    [
+        ({}, "agent/1"),
+        ({"source_project_id": 2}, ""),
+        ({"source_project_id": None}, ""),
+    ],
+    ids=["own", "fork", "deleted-fork"],
+)
+def test_pull_says_from_which_branch_of_the_project_it_comes(
+    api: FakeApi, lab: GitLab, source: dict[str, Any], branch: str
+) -> None:
+    fields = {"source_branch": "agent/1", "source_project_id": 1}
+    api.answers = [pull(**fields | {"target_project_id": 1} | source)]
+    assert lab.pull(7).branch == branch
 
 
 def test_ca_file_counts_for_git_and_for_the_api(

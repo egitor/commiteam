@@ -5,6 +5,7 @@ import io
 import json
 import logging
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -39,6 +40,30 @@ from .world import (
     waiting_manual_pull,
     waiting_pull,
 )
+
+
+def test_new_pull_that_still_shows_an_older_commit(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Its branch has the checked commit, so nobody else changed it."""
+    world.planned()
+    world.agents.good()
+    world.steps(3)
+    open_after = world.github.pull_after_open
+    monkeypatch.setattr(
+        world.github,
+        "pull_after_open",
+        lambda *args: replace(open_after(*args), head=world.github.base),
+    )
+    world.steps(1)
+    task = world.task()
+    assert (task.state, task.pull) == ("publish", 1)
+    assert task.note is not None and "still shows the previous head" in task.note
+
+    assert task.not_before is not None
+    world.clock.time = task.not_before
+    world.steps(1)
+    assert world.task().state == "merged"
 
 
 def test_text_of_an_agent_cannot_leave_its_block(world: World) -> None:

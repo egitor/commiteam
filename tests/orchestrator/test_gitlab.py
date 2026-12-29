@@ -1,6 +1,7 @@
 """A project on GitLab: what the commands and the loop do with the configuration. The
 way of a task is in tests/test_flow.py."""
 
+import argparse
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -8,7 +9,7 @@ from typing import Any
 import pytest
 import yaml
 
-from commiteam.orchestrator.__main__ import _git_host
+from commiteam.orchestrator.__main__ import _git_host, _start_loop
 from commiteam.orchestrator.github import GitHub
 from commiteam.runner.config import load_config
 from commiteam.runner.process import RunError
@@ -69,6 +70,27 @@ def test_change_of_the_host_ends_the_loop(world: World) -> None:
     with pytest.raises(RunError, match="restart the loop"):
         world.loop.step()
     assert world.agents.calls == []
+
+
+def test_change_while_the_token_command_runs_ends_the_loop(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The adapter has the old host, so the loop must not take the new one as its
+    own."""
+
+    class ChangingToken:
+        def read(self) -> str:
+            use_gitlab(world)
+            return "t"
+
+    monkeypatch.setattr(
+        "commiteam.orchestrator.__main__._secret_source", lambda _: ChangingToken()
+    )
+    args = argparse.Namespace(config=world.config_file)
+    loop = _start_loop(args, load_config(world.config_file), world.store)
+
+    with pytest.raises(RunError, match="restart the loop"):
+        loop.refresh()
 
 
 def test_wrong_gitlab_settings_make_the_loop_wait(world: World) -> None:

@@ -548,7 +548,7 @@ class Publisher:
             return
         # The maintainer can close the PR just before the request. Then it is their
         # decision, as for every closed PR, and not a new question for them.
-        pull = self.github.pull(task.pull)
+        pull = self.open_pull.read(task)
         if pull.state != "open":
             self.open_pull.closed(task, pull)
             return
@@ -590,6 +590,8 @@ class Publisher:
             self.open_pull.closed(task, pull)
             return False
         # The list of files is right only for this commit and this base.
+        if problem == "other_head":
+            self.open_pull.pause_if_behind(task, pull, _head(task))
         if problem is not None:
             raise self._cannot_merge(task, problem)
         answer = self._describe(task, pull, check, approval, protected)
@@ -605,6 +607,7 @@ class Publisher:
         """Put the revision of this task on its open PR, then merge it or leave the
         merge to the maintainer."""
         if reason := update_refusal(task, pull, self.config.workflow.base):
+            self.open_pull.pause_if_behind(task, pull, task.pull_head)
             raise Stop(reason)
         # Record the published head before a new check can change the candidate.
         found = self._save_found_commit(task, pull)
@@ -703,8 +706,7 @@ class Publisher:
     def _still_open_after_refusal(self, task: Task, earlier: str) -> bool:
         """Read the PR again after a refused push, to tell the maintainer why. Return
         False if it has ended."""
-        assert task.pull is not None
-        pull = self.github.pull(task.pull)
+        pull = self.open_pull.read(task)
         if pull.state != "open":
             self.open_pull.closed(task, pull)
             return False

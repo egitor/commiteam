@@ -6,6 +6,10 @@ Status: accepted.
 
 A project is on GitHub or on GitLab: `config.yaml` has exactly one of the keys `github` and `gitlab`. Each host has its own adapter behind one interface. The rules of a fetch and of a push are shared.
 
+A saved PR number alone does not prove which PR it is, because `config.yaml` can name another server later. So the platform uses a GitLab PR only if it comes from the branch of the task in the configured project.
+
+A host can show an old commit of a PR long after a push. On both hosts the platform says that somebody else changed a branch only if git does not show the expected commit there.
+
 On GitLab only the owner merges. `merge: auto` is refused, and the adapter sends no request that merges. The server protects `main` too: it is a protected branch, and the token has the role Developer.
 
 ## Options

@@ -74,6 +74,9 @@ class GitHub:
         """Set the local ref to the remote branch base. Return its commit."""
         return self._remote.fetch(root, base, ref)
 
+    def branch_tip(self, root: Path, branch: str) -> str | None:
+        return self._remote.branch_tip(root, branch)
+
     def push(
         self, root: Path, commit: str, branch: str, *, expected: str | None = None
     ) -> None:

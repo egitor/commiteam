@@ -83,14 +83,16 @@ class GitLab:
             "GitLab",
             self._git_env,
             (token, self._login),
-            # git switches the check off if this variable exists, also an empty one.
-            unset=("GIT_SSL_NO_VERIFY",),
         )
 
     def fetch(self, root: Path, base: str, ref: str) -> str:
         """Set the local ref to the remote branch base. Return its commit."""
         with self._naming_ca_file():
             return self._remote.fetch(root, base, ref)
+
+    def branch_tip(self, root: Path, branch: str) -> str | None:
+        with self._naming_ca_file():
+            return self._remote.branch_tip(root, branch)
 
     def push(
         self, root: Path, commit: str, branch: str, *, expected: str | None = None
@@ -272,11 +274,8 @@ def _own_pulls(answer: Any, branch: str) -> list[tuple[int, bool]]:
     for entry in answer:
         if not isinstance(entry, dict):
             raise RunError(problem)
-        # A deleted fork has no source project.
-        source = entry.get("source_project_id")
-        if not isinstance(source, int) or source != entry.get("target_project_id"):
-            continue
-        if entry.get("source_branch") != branch:
+        # One without a usable source counts as a fork: it must not be adopted.
+        if _own_branch(entry) != branch:
             continue
         match entry:
             case {"iid": int(number), "state": str(state)} if state in _STATES:
@@ -295,9 +294,28 @@ def _pull(answer: Any) -> Pull:
             **rest,
         } if state in _STATES:
             head, body = rest.get("sha"), rest.get("description")
-            if isinstance(head, str | None) and isinstance(body, str | None):
-                return Pull(_STATES[state], head or "", base, None, body or "")
+            branch = _own_branch(rest)
+            if (
+                isinstance(head, str | None)
+                and isinstance(body, str | None)
+                and branch is not None
+            ):
+                return Pull(_STATES[state], head or "", base, None, body or "", branch)
     raise RunError("GitLab: the answer is not a PR")
+
+
+def _own_branch(entry: dict[Any, Any]) -> str | None:
+    """The branch of this project that a merge request comes from. "": it comes from a
+    fork. None: the entry does not say."""
+    match entry:
+        case {
+            "source_branch": str(branch),
+            # A deleted fork has no source project.
+            "source_project_id": int() | None as source,
+            "target_project_id": int(target),
+        }:
+            return branch if source == target else ""
+    return None
 
 
 def _with_commit(pull: Pull, number: int) -> Pull:

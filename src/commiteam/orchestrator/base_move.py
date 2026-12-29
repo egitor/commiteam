@@ -359,7 +359,7 @@ class MovedBase:
         """
         assert task.pull is not None
         published = task.pull_head or _head(task)
-        pull = self.github.pull(task.pull)
+        pull = self.open_pull.read(task)
         if pull.state != "open":
             self.open_pull.closed(task, pull)
             return False

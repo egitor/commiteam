@@ -972,6 +972,29 @@ def test_gitlab_pr_that_the_maintainer_closes(lab_world: dict[str, Any]) -> None
     assert_nothing_was_merged(lab)
 
 
+def test_gitlab_number_of_another_pr_does_not_end_the_task(
+    lab_world: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The configuration names another server now: its PR 1 is not ours."""
+    lab: FakeLab = lab_world["lab"]
+    store: Store = lab_world["store"]
+    publish_on_gitlab(lab_world)
+    lab.pulls[1] |= {"source_branch": "agent/other", "state": "merged", "sha": "f" * 40}
+
+    lab_world["restart"]().refresh()
+
+    assert (store.get(1).state, store.get(1).pull) == ("waits_merge", 1)
+    assert "is not the PR of task 1" in caplog.text
+    monkeypatch.setattr("sys.stdin", io.StringIO("Say two."))
+    arguments = ["--config", str(lab_world["config_file"])]
+    assert main([*arguments, "send-back", "1"]) == 1
+    assert store.get(1).owner_history == ()
+    assert main([*arguments, "cancel", "1"]) == 0
+    assert not any(line.startswith("PUT ") for line in lab.sent)
+
+
 def test_gitlab_pr_from_before_a_crash(lab_world: dict[str, Any]) -> None:
     store: Store = lab_world["store"]
     lab: FakeLab = lab_world["lab"]

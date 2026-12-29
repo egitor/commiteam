@@ -224,10 +224,10 @@ def host(
     """The host of the repository in the folder "remote". It never shows the token."""
     shown: list[str] = []
 
-    def spy(*command: str, env: dict[str, str]) -> str:
+    def spy(*command: str, env: dict[str, str], unset: tuple[str, ...]) -> str:
         shown.append(" ".join(command))
         try:
-            return call(*command, env=env)
+            return call(*command, env=env, unset=unset)
         except RunError as error:
             shown.append(str(error))
             raise
@@ -246,7 +246,7 @@ def host(
 @pytest.fixture
 def no_git(host: GitHost, monkeypatch: pytest.MonkeyPatch) -> None:
     # It needs the host first, so that this patch is the last one.
-    def no_git(*command: str, env: dict[str, str]) -> str:
+    def no_git(*command: str, env: dict[str, str], unset: tuple[str, ...]) -> str:
         raise AssertionError("git must not start")
 
     monkeypatch.setattr(git_remote, "call", no_git)
@@ -371,6 +371,13 @@ def test_merge_asks_stop_before_it_merges(
 
 def merge(host: GitHost, stop: Callable[[], bool]) -> Merge:
     return host.merge(7, COMMIT, "Title", "Text", base="main", base_sha=BASE, stop=stop)
+
+
+def test_branch_tip_is_what_the_remote_has(
+    host: GitHost, root: Path, remote: Path
+) -> None:
+    assert host.branch_tip(root, "main") == git(remote, "rev-parse", "main")
+    assert host.branch_tip(root, "agent/none") is None
 
 
 @pytest.mark.usefixtures("api")

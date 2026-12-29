@@ -45,16 +45,18 @@ DONE_RULE = (
     "The heading of each round says if it is done or open. "
     "The directions of done rounds are already worked into the plan, which is "
     "{plan} above. Do not carry them out again. "
+    "Where two rounds conflict, the later round counts, also if the later one is "
+    "done and the earlier one is open. "
+    "Directions of earlier rounds that do not conflict still apply. "
     "On the points that a done round is about, the present plan counts more than "
-    "this round and more than the task, unless an open round says something else. "
+    "this round and more than the task, unless a later open round says something "
+    "else. "
     "{design_first}"
     "A done round gives the plan no priority on other points. "
     "A direction of a done round about something that the plan does not mention "
     "still applies, and it counts more than the task. "
-    "Where two such directions conflict, the later round counts. "
-    "Open rounds count more than the task, the plan and the done rounds. "
-    "Where two open rounds conflict, the later round counts. "
-    "Directions of earlier open rounds that do not conflict still apply."
+    "Open rounds count more than the task, the plan and the done rounds before them, "
+    "except where a later round says something else."
 )
 DESIGN_FIRST = (
     "On the points where a done round changed the design, the design also counts "
@@ -189,11 +191,11 @@ def _owner_rule(task: Task) -> str:
     )
 
 
-def _round_state(number: int, done: int) -> str:
+def _round_state(number: int, done: frozenset[int]) -> str:
     """What the heading of a round says about it. Nothing while no round is done."""
     if not done:
         return ""
-    return ", done" if number <= done else ", open"
+    return ", done" if number in done else ", open"
 
 
 def _owner_text(task: Task) -> str:
@@ -232,8 +234,11 @@ def _correction_text(task: Task, step: State, correction_round: int | None) -> s
     if correction_round is None:
         return ""
     # The round of the request is open: it came after the saved text.
+    # An early open round can be replaced by a later done one, so the rules decide.
     required = (
-        "the open rounds require" if done_rounds(task) else "the feedback requires"
+        "the open rounds require by the rules of the feedback above"
+        if done_rounds(task)
+        else "the feedback requires"
     )
     correction = CORRECTION.format(
         name=PLANNERS[step].name, round=correction_round, required=required
@@ -266,11 +271,12 @@ def _author_text(
                 f"Your earlier work is on this branch. PR #{task.pull} has an older "
                 "version of it."
             )
-        rounds = "the open rounds of " if done_rounds(task) else ""
+        asked = "the feedback above"
+        if done_rounds(task):
+            asked = "the open rounds of the feedback above, by the rules there"
         step = (
             f"{earlier} The maintainer sent it back. Continue from it and do what the "
-            f"maintainer asks in {rounds}the feedback above. "
-            "The last round is the newest."
+            f"maintainer asks in {asked}. The last round is the newest."
         )
     elif task.branch is not None:
         fix = " and fix the problems in the report below" if task.feedback else ""

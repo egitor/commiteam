@@ -106,7 +106,7 @@ The first workflow is the "product team". The platform ships its steps as a pres
 | review | Reviewer | A verdict and findings. The engineer reads the findings and fixes the code |
 | publish | Host | A PR, merged under the repository rules (section 4.4) |
 
-Today the steps are fixed in the orchestrator, and the roles fill slots in `workflow` of `config.yaml`. With `workflow.approve_plan: true`, a finished design waits until the maintainer approves it with `approve ID` ([ADR 0035](adr/0035-the-owner-approves-the-plan.md)). Feedback that a ready specification or design has worked in is done, and no agent carries it out again ([ADR 0036](adr/0036-a-corrected-plan-makes-its-feedback-done.md)).
+Today the steps are fixed in the orchestrator, and the roles fill slots in `workflow` of `config.yaml`. With `workflow.approve_plan: true`, a finished design waits until the maintainer approves it with `approve ID` ([ADR 0035](adr/0035-the-owner-approves-the-plan.md)). A ready specification makes the comments about it done. A ready design makes all feedback done that its run got, if a comment on a plan is among it. No agent carries done feedback out again ([ADR 0036](adr/0036-a-corrected-plan-makes-its-feedback-done.md)).
 
 **Jobs.** A job is a command of the project from `main` that a role without an LLM runs, for example a data download.
 

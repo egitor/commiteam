@@ -73,18 +73,25 @@ def comment_mark(task: Task, step: State) -> State | None:
 
 
 def covered_rounds(task: Task) -> int:
-    """How many rounds a ready text works in. task: as the run of the planner got it.
+    """How many rounds the run of a ready text got, to save with the text. task: as
+    the run of the planner got it. done_rounds decides which of them are done.
     Without a comment on a plan, the feedback is only answers, and they stay open."""
     if any(entry.corrects for entry in task.owner_history):
         return len(task.owner_history)
     return 0
 
 
-def done_rounds(task: Task) -> int:
-    """How many of the first rounds are done: a saved text has worked them in."""
+def done_rounds(task: Task) -> frozenset[int]:
+    """The numbers of the done rounds, from 1: a saved text has worked them in. A
+    specification does not describe files or code, so of the rounds that its run got,
+    it works in only the comments about it. A design works in all of them."""
     spec = task.spec_rounds if task.spec else 0
     design = task.design_rounds if task.design else 0
-    return max(spec, design)
+    return frozenset(
+        number
+        for number, entry in enumerate(task.owner_history, start=1)
+        if number <= design or (number <= spec and entry.corrects == "analyze")
+    )
 
 
 def request_round(task: Task) -> int | None:

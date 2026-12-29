@@ -451,8 +451,7 @@ def rules_of(text: str) -> list[str]:
 
 def test_done_and_open_rounds_reach_every_role() -> None:
     for text in inputs(**PLAN_TEXTS, design_rounds=2, owner_history=MIXED):
-        headings = [line for line in text.splitlines() if line.startswith("## Round")]
-        assert headings == [
+        assert headings_of(text) == [
             "## Round 1 of 4, done",
             "## Round 2 of 4, done",
             "## Round 3 of 4, open, on PR #7",
@@ -472,10 +471,15 @@ def test_done_and_open_rounds_reach_every_role() -> None:
             "than this round and more than the task"
         ) in rule
         assert (
-            "Open rounds count more than the task, the plan and the done rounds."
+            "Open rounds count more than the task, the plan and the done rounds "
+            "before them, except where a later round says something else."
         ) in rule
         # The rules for rounds without a done one would contradict these.
         assert OWNER_RULE not in text and REVIEW_RULE not in text
+
+
+def headings_of(text: str) -> list[str]:
+    return [line for line in text.splitlines() if line.startswith("## Round")]
 
 
 def words_of(history: tuple[OwnerFeedback, ...]) -> list[str]:
@@ -517,15 +521,17 @@ def test_the_plan_has_priority_only_on_the_points_of_done_rounds() -> None:
         "The heading of each round says if it is done or open. "
         "The directions of done rounds are already worked into the plan, which is "
         "the design above. Do not carry them out again. "
+        "Where two rounds conflict, the later round counts, also if the later one is "
+        "done and the earlier one is open. "
+        "Directions of earlier rounds that do not conflict still apply. "
         "On the points that a done round is about, the present plan counts more than "
-        "this round and more than the task, unless an open round says something else. "
+        "this round and more than the task, unless a later open round says something "
+        "else. "
         "A done round gives the plan no priority on other points. "
         "A direction of a done round about something that the plan does not mention "
         "still applies, and it counts more than the task. "
-        "Where two such directions conflict, the later round counts. "
-        "Open rounds count more than the task, the plan and the done rounds. "
-        "Where two open rounds conflict, the later round counts. "
-        "Directions of earlier open rounds that do not conflict still apply."
+        "Open rounds count more than the task, the plan and the done rounds before "
+        "them, except where a later round says something else."
     )
     review_rule = (
         "Review the code against the feedback of the maintainer by the rules at the "
@@ -548,6 +554,38 @@ def test_the_plan_has_priority_only_on_the_points_of_done_rounds() -> None:
     assert rules_of(reviewer) == [rule, review_rule]
 
 
+ABOUT_THE_DESIGN = OwnerFeedback(text="Use b.py.", corrects="design")
+ABOUT_THE_SPEC = OwnerFeedback(text="Drop b.py.", corrects="analyze")
+
+
+@pytest.mark.parametrize(
+    "later",
+    [(), (OwnerFeedback(text="Keep b.py."),)],
+    ids=["the done round is the last", "an open round follows"],
+)
+def test_an_open_round_can_stand_before_a_done_one(
+    later: tuple[OwnerFeedback, ...],
+) -> None:
+    history = (ABOUT_THE_DESIGN, ABOUT_THE_SPEC, *later)
+    count = len(history)
+
+    for text in inputs(spec="Spec.", spec_rounds=2, owner_history=history):
+        assert headings_of(text) == [
+            f"## Round 1 of {count}, open",
+            f"## Round 2 of {count}, done",
+            *["## Round 3 of 3, open" for _ in later],
+        ]
+        assert [q for q in quotes(text) if q in words_of(history)] == words_of(history)
+        rule = rules_of(text)[0]
+        assert (
+            "Where two rounds conflict, the later round counts, also if the later "
+            "one is done and the earlier one is open."
+        ) in rule
+        assert "unless a later open round says something else." in rule
+        # Open rounds have no priority over a later done round.
+        assert "and the done rounds." not in rule
+
+
 @pytest.mark.parametrize(
     ("values", "plan"),
     [
@@ -556,7 +594,7 @@ def test_the_plan_has_priority_only_on_the_points_of_done_rounds() -> None:
     ],
 )
 def test_only_present_texts_are_named(values: dict[str, Any], plan: str) -> None:
-    for text in inputs(**values, owner_history=MIXED[:2]):
+    for text in inputs(**values, owner_history=(ABOUT_THE_SPEC, MIXED[1])):
         assert f"worked into the plan, which is the {plan} above." in text
         assert "counts more than the specification" not in text
 
@@ -593,14 +631,16 @@ def test_without_a_done_round_the_input_is_as_before(
         assert rules_of(text) == ([rule] if history else [])
     assert rules_of(reviewer) == ([rule, review_rule] if history else [])
     for text in (*planners, reviewer):
-        headings = [line for line in text.splitlines() if line.startswith("## Round")]
         pull = ", on PR #7" if history and history[0].pull else ""
-        assert headings == ([f"## Round 1 of 1{pull}"] if history else [])
+        assert headings_of(text) == ([f"## Round 1 of 1{pull}"] if history else [])
 
 
 @pytest.mark.parametrize(
     ("design_rounds", "required"),
-    [(0, "the feedback requires"), (1, "the open rounds require")],
+    [
+        (0, "the feedback requires"),
+        (1, "the open rounds require by the rules of the feedback above"),
+    ],
 )
 def test_correction_asks_for_the_open_rounds(design_rounds: int, required: str) -> None:
     task = engineer_task(
@@ -612,7 +652,10 @@ def test_correction_asks_for_the_open_rounds(design_rounds: int, required: str) 
 
 @pytest.mark.parametrize(
     ("design_rounds", "rounds"),
-    [(0, "the feedback"), (1, "the open rounds of the feedback")],
+    [
+        (0, "the feedback above."),
+        (1, "the open rounds of the feedback above, by the rules there."),
+    ],
 )
 def test_send_back_asks_for_the_open_rounds(design_rounds: int, rounds: str) -> None:
     task = engineer_task(
@@ -624,4 +667,4 @@ def test_send_back_asks_for_the_open_rounds(design_rounds: int, rounds: str) -> 
         owner_history=(MIXED[1], SENT_BACK),
     )
 
-    assert f"do what the maintainer asks in {rounds} above." in _author_text(task)
+    assert f"do what the maintainer asks in {rounds}" in _author_text(task)

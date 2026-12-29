@@ -27,6 +27,7 @@ from .world import (
     Output,
     World,
     outside_blocks,
+    read_input,
     say,
     use_github,
     use_token,
@@ -126,6 +127,53 @@ def test_task_from_an_issue_keeps_its_text_and_closes_it(
         "Closes #9"
     ]
     assert world.github.issue_reads == [9]
+
+
+def closing_lines(body: str) -> list[str]:
+    return [line for line in outside_blocks(body) if CLOSING.search(line)]
+
+
+def test_title_of_an_issue_closes_no_other_issue(
+    world: World, issues: dict[int, Issue], output: Output
+) -> None:
+    title = "Fixes #42: the total is wrong"
+    issues[9] = github_issue(title=title)
+    assert output("add", "--issue", "9") == (0, "1\n", "")
+    world.agents.plan()
+    world.agents.good()
+    world.steps(6)
+
+    task = world.task()
+    assert (task.state, task.title) == ("merged", title)
+    sent = "Fixes (#42): the total is wrong"
+    assert world.github.pulls[1]["title"] == sent
+    assert [merged for _, _, merged in world.github.merges] == [f"{sent} (#1)"]
+    assert closing_lines(world.github.pulls[1]["body"]) == ["Closes #9"]
+    _, prompt, _ = world.agents.calls[0]
+    assert read_input(prompt)[0][2] == f"{title}\n\nSupport zero."
+
+
+@pytest.mark.parametrize(
+    ("closes", "lines"),
+    [(["--closes", "9"], ["Closes #9"]), ([], [])],
+    ids=["linked", "unlinked"],
+)
+def test_title_given_by_hand_closes_no_issue(
+    world: World,
+    command: Callable[..., tuple[int, str]],
+    monkeypatch: pytest.MonkeyPatch,
+    closes: list[str],
+    lines: list[str],
+) -> None:
+    say(monkeypatch, "Support zero.")
+    assert command("add", "Fixes #42", *closes) == (0, "1\n")
+    world.agents.plan()
+    world.agents.good()
+    world.steps(6)
+
+    assert world.github.pulls[1]["title"] == "Fixes (#42)"
+    assert [merged for _, _, merged in world.github.merges] == ["Fixes (#42) (#1)"]
+    assert closing_lines(world.github.pulls[1]["body"]) == lines
 
 
 def test_task_from_an_issue_takes_the_other_options(

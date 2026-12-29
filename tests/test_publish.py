@@ -17,9 +17,11 @@ from commiteam.orchestrator.publish import (
     has_unsaved_commit,
     merge_or_wait,
     merged_text,
+    merged_title,
     missing_step,
     nothing_to_publish,
     pull_problem,
+    pull_title,
     step_after_check,
     still_shows_earlier,
     takes_update,
@@ -526,3 +528,77 @@ def test_step_after_a_passed_check(
     approval: Artifact | None, reviewer: bool, step: str
 ) -> None:
     assert step_after_check(HEAD, approval, reviewer) == step
+
+
+@pytest.mark.parametrize(
+    ("title", "sent"),
+    [
+        ("close #42", "close (#42)"),
+        ("closes #42", "closes (#42)"),
+        ("closed #42", "closed (#42)"),
+        ("fix #42", "fix (#42)"),
+        ("fixes #42", "fixes (#42)"),
+        ("fixed #42", "fixed (#42)"),
+        ("resolve #42", "resolve (#42)"),
+        ("resolves #42", "resolves (#42)"),
+        ("resolved #42", "resolved (#42)"),
+        ("FIXES: owner/repo#42", "FIXES: (owner/repo#42)"),
+        ("Close my-org/a.b_c-d#42", "Close (my-org/a.b_c-d#42)"),
+        (
+            "Fix #42 and ReSoLvEs: owner/repo#43",
+            "Fix (#42) and ReSoLvEs: (owner/repo#43)",
+        ),
+        ("Hot-fix #42", "Hot-fix (#42)"),
+        ("(fixes #42)", "(fixes (#42))"),
+        # A number that is no digit.
+        ("½Fixes #42", "½Fixes (#42)"),
+        ("Fix #42nd street", "Fix (#42)nd street"),
+        # The second form is one only after the first one is changed.
+        ("Fix #42fixes #43", "Fix (#42)fixes (#43)"),
+    ],
+)
+def test_title_without_closing_forms(title: str, sent: str) -> None:
+    assert pull_title(title) == sent
+    assert merged_title(title, 50) == f"{sent} (#50)"
+    # A second pass changes nothing.
+    assert pull_title(sent) == sent
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Prefix #42",
+        "Fix the total of #42",
+        "жfix #42",
+        "٣fix #42",
+        "_fix #42",
+        "Fix  #42",
+        "An ordinary title. " * 20,
+    ],
+    ids=[
+        "prefix",
+        "words-between",
+        "other-alphabet",
+        "other-digit",
+        "underscore",
+        "spaces",
+        "long",
+    ],
+)
+def test_title_without_a_closing_form_stays(title: str) -> None:
+    assert pull_title(title) == title[:200]
+    assert merged_title(title, 50) == f"{title[:200]} (#50)"
+
+
+@pytest.mark.parametrize(
+    ("digit_at", "end"), [(200, "fix (#4)"), (201, "fix #")], ids=["inside", "outside"]
+)
+def test_the_cut_of_a_title_comes_before_the_change(digit_at: int, end: str) -> None:
+    start = "x" * (digit_at - len(" fix #") - 1)
+    assert pull_title(f"{start} fix #42 and more") == f"{start} {end}"
+
+
+def test_title_as_the_text_of_a_merged_commit() -> None:
+    title = merged_title("Fixes #42", 50)
+    assert merged_text("", title, []) == "Fixes (#42) (#50)"
+    assert merged_text("T\n\nFixes #42\n", title, []) == "Fixes #42"

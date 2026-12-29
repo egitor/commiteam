@@ -204,8 +204,8 @@ def nothing_to_publish(task: Task, base: str) -> str:
         return note + f"Use `cancel {task.id}` or `retry {task.id} --from implement`."
     published = f" with commit {task.pull_head[:12]}" if task.pull_head else ""
     return note + (
-        f"PR #{task.pull} stays as it is{published}. Merge or close it on "
-        f"GitHub, or use `send-back {task.id}`."
+        f"PR #{task.pull} stays as it is{published}. Merge or close it, "
+        f"or use `send-back {task.id}`."
     )
 
 
@@ -226,7 +226,7 @@ def update_refusal(task: Task, pull: Pull, base: str) -> str | None:
     if task.pull_branch is None or task.pull_head is None:
         return (
             f"PR #{task.pull} has no saved branch or starting commit. "
-            "Merge or close the PR on GitHub, then see `status`."
+            "Merge or close the PR, then see `status`."
         )
     expected = expected_commit(pull.head, _head(task), task.pull_head)
     return pull_refusal(task, pull, base, expected)
@@ -523,7 +523,7 @@ class Publisher:
             live = self.moved_base.live_base(task)
             if live == task.base_sha:
                 raise Pause(
-                    f"GitHub reports that {flow.base} moved, but the fetch shows "
+                    f"The git host reports that {flow.base} moved, but the fetch shows "
                     "the checked commit.",
                     None,
                 )
@@ -717,7 +717,9 @@ class Publisher:
             return False
         commit, base = _head(task), self.config.workflow.base
         if still_shows_earlier(pull, base, commit, earlier):
-            raise _pending_description(task, "GitHub still shows the previous head")
+            raise _pending_description(
+                task, "the git host still shows the previous head"
+            )
         self.open_pull.verify_revision_pull(task, pull, commit)
         return True
 
@@ -738,7 +740,7 @@ class Publisher:
                 return None
             answer = self.github.edit_pull(task.pull, body)
             if not confirms(pull, answer, body):
-                raise RunError("GitHub did not confirm the new text")
+                raise RunError("the git host did not confirm the new text")
         except RunError as error:
             raise _pending_description(task, str(error)) from error
         return answer

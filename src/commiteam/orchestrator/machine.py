@@ -312,8 +312,9 @@ class Orchestrator:
             pull = self.github.pull(task.pull)
         except RunError as error:
             raise RunError(
-                f"Cannot read PR #{task.pull}: {error}. Restore GitHub access and "
-                f"run `send-back {task.id}` again. See `status` for the queue state."
+                f"Cannot read PR #{task.pull}: {error}. Restore access to the git "
+                f"host and run `send-back {task.id}` again. "
+                "See `status` for the queue state."
             ) from error
         if pull.state != "open":
             self.open_pull.closed(task, pull)

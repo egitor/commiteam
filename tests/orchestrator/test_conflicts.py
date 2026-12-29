@@ -899,7 +899,7 @@ def test_kept_merge_without_a_change_passes_the_guards(
     expected = {
         "target": "targets release, expected main",
         "closed": "was closed without a merge",
-        "main": "main no longer exists on GitHub",
+        "main": "main no longer exists on the git host",
         "zones": "has no change against main",
     }[change]
     assert expected in task.note

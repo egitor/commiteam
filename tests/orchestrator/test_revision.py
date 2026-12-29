@@ -735,7 +735,10 @@ def test_stale_head_after_the_description_update(
     world.steps(1)
     task = world.task()
     assert task.state == "publish" and task.not_before is not None
-    assert task.note is not None and "GitHub still shows the previous head" in task.note
+    assert (
+        task.note is not None
+        and "the git host still shows the previous head" in task.note
+    )
     world.clock.time = task.not_before
     world.steps(1)
     assert world.task().state == "waits_merge" and len(world.github.edits) == 1
@@ -1599,14 +1602,14 @@ def test_send_back_command_refusal(
     [
         (
             {},
-            "Merge or close PR #7 on GitHub, or send it back with `send-back 3` "
+            "Merge or close PR #7, or send it back with `send-back 3` "
             "and the feedback on stdin.",
         ),
-        ({"head_sha": None}, "Merge or close PR #7 on GitHub, then see `status`."),
+        ({"head_sha": None}, "Merge or close PR #7, then see `status`."),
         (
             {"state": "needs_owner"},
             "Revise PR #7 with `send-back 3` and the feedback on stdin, "
-            "or close the PR on GitHub to start from zero.",
+            "or close the PR to start from zero.",
         ),
         (
             {
@@ -1616,7 +1619,7 @@ def test_send_back_command_refusal(
                 "pull_head": "c" * 40,
             },
             "Continue from the review with `retry 3`. Or: Revise PR #7 with "
-            "`send-back 3` and the feedback on stdin, or close the PR on GitHub "
+            "`send-back 3` and the feedback on stdin, or close the PR "
             "to start from zero.",
         ),
     ],
@@ -1627,7 +1630,7 @@ def test_next_step_with_a_pull(changes: dict[str, Any], expected: str) -> None:
 
 NO_COMMIT = (
     "task 3 has no saved branch or commit for PR #7. "
-    "Merge or close PR #7 on GitHub, then see `status`."
+    "Merge or close PR #7, then see `status`."
 )
 
 
@@ -1673,7 +1676,7 @@ def test_send_back_refusal_of_an_ended_pull(
 
 
 WRONG_BASE = (
-    "PR #7 targets other, expected main. Change the base back to main on GitHub "
+    "PR #7 targets other, expected main. Change the base back to main "
     "and run `send-back 3` again, or merge or close the PR. See `status`."
 )
 
@@ -1681,7 +1684,7 @@ WRONG_BASE = (
 def wrong_head(expected: str) -> str:
     return (
         f"PR #7 has commit {'d' * 12}, expected {expected}. "
-        "Somebody else changed its branch. Merge or close the PR on GitHub, or "
+        "Somebody else changed its branch. Merge or close the PR, or "
         f"restore its branch to {expected} and run `send-back 3` again. See `status`."
     )
 
@@ -1716,7 +1719,7 @@ def test_send_back_refusal_of_the_local_branch(tip: str) -> None:
     assert tip_refusal(plain_task(), tip) == (
         f"local branch agent/run-1 does not point to {'a' * 12}. "
         f"Restore it to {'a' * 12} and run `send-back 3` again, "
-        "or merge or close PR #7 on GitHub. See `status`."
+        "or merge or close PR #7. See `status`."
     )
 
 
@@ -1795,3 +1798,25 @@ def test_send_back_of_an_approved_pull_of_a_manual_project(
     assert world.github.pushed == {PULL_BRANCH: task.head_sha}
     assert list(world.github.pulls) == [1]
     assert world.github.merges == []
+
+
+def test_failed_read_of_the_pull_keeps_the_words_of_the_adapter(
+    world: World,
+    send_back: Callable[..., tuple[int, str]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    waiting_pull(world)
+    before = world.task()
+
+    def fail(number: int) -> Pull:
+        raise RunError("GitHub GET /pulls/1: status 502")
+
+    monkeypatch.setattr(world.github, "pull", fail)
+    code, text = send_back()
+
+    assert code == 1
+    assert (
+        "Cannot read PR #1: GitHub GET /pulls/1: status 502. Restore access to the "
+        "git host and run `send-back 1` again. See `status` for the queue state."
+    ) in text
+    assert world.task() == before

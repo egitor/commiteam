@@ -77,7 +77,7 @@ def next_steps(
 def _finished_remark(task: Task) -> str:
     remark = "No command: the task is finished."
     if task.state == "cancelled" and task.pull is not None:
-        remark = f"PR #{task.pull} may still be open on GitHub.\n{remark}"
+        remark = f"PR #{task.pull} may still be open.\n{remark}"
     return remark
 
 
@@ -149,7 +149,7 @@ def _pull_roles_remark(task: Task) -> str:
 
 def _pull_steps(task: Task, roles_unusable: bool) -> list[NextStep]:
     number = task.pull
-    steps = [NextStep(None, f"Merge or close PR #{number} on GitHub.")]
+    steps = [NextStep(None, f"Merge or close PR #{number}.")]
     # `retry` and `send-back` for a PR load the roles first, and refuse wrong ones.
     if roles_unusable:
         return steps

@@ -13,7 +13,7 @@ import pytest
 import yaml
 
 from commiteam.orchestrator import git as git_calls
-from commiteam.orchestrator.git_host import Pull
+from commiteam.orchestrator.git_host import Merge, Pull
 from commiteam.orchestrator.store import Event as TimelineEvent
 from commiteam.orchestrator.store import (
     Task,
@@ -289,6 +289,33 @@ def test_new_check_command_after_the_pull_is_opened(world: World) -> None:
 # Cancellation during the publication
 
 
+def test_base_that_only_the_host_calls_moved_pauses(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world.planned()
+    world.agents.good()
+    world.steps(3)
+    merge = world.github.merge
+
+    def moved_once(*args: Any, **kwargs: Any) -> Merge:
+        monkeypatch.setattr(world.github, "merge", merge)
+        return "base_moved"
+
+    monkeypatch.setattr(world.github, "merge", moved_once)
+    world.steps(1)
+    task = world.task()
+    assert task.state == "publish" and task.not_before is not None
+    assert task.note is not None
+    assert (
+        "The git host reports that main moved, but the fetch shows the checked commit."
+    ) in task.note
+    assert world.github.merges == []
+
+    world.clock.time = task.not_before
+    world.steps(1)
+    assert world.task().state == "merged" and len(world.github.merges) == 1
+
+
 def test_cancel_before_the_merge_request(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -449,9 +476,10 @@ def test_other_destination_stops_the_loop(world: World, key: str, value: Any) ->
         value = config["github"] | {"repo": "owner/other"}
     config[key] = value
     world.config_file.write_text(yaml.safe_dump(config))
-    with pytest.raises(RunError, match="restart the loop"):
+    named = "github changed in the configuration: restart the loop"
+    with pytest.raises(RunError, match=named):
         world.loop.step()
-    with pytest.raises(RunError, match="restart the loop"):
+    with pytest.raises(RunError, match=named):
         world.loop.refresh()
     assert world.agents.calls == []
 

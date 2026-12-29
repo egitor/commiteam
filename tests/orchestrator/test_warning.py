@@ -971,7 +971,7 @@ def test_text_that_github_did_not_confirm_is_written_again(
     world.steps(1)
     task = world.task()
     assert task.state == "publish" and task.not_before is not None
-    assert task.note is not None and "did not confirm" in task.note
+    assert task.note is not None and "the git host did not confirm" in task.note
     # Without a confirmed warning, nothing is pushed.
     pushed = old_head if after == GUARD_CHANGE else task.head_sha
     assert world.github.pushed == {PULL_BRANCH: pushed}

@@ -18,12 +18,12 @@ class TokenCommand:
         except RunError, OSError:
             # The original error can show the output of the command.
             raise RunError(
-                f"cannot read the GitHub token: {self._command[0]} failed, "
+                f"cannot read the git host token: {self._command[0]} failed, "
                 "run it by hand"
             ) from None
         if not re.fullmatch(r"[!-~]+", token):
             raise RunError(
-                f"cannot read the GitHub token: {self._command[0]} "
+                f"cannot read the git host token: {self._command[0]} "
                 "printed nothing or not a token"
             )
         return token

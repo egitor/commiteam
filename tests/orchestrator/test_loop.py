@@ -468,8 +468,14 @@ def test_cancel_during_a_run(world: World, steps: int) -> None:
     ("call", "pushed", "pulls"), [("fetch", 0, 0), ("push", 1, 0), ("open_pull", 1, 1)]
 )
 def test_cancel_during_publish(
-    world: World, monkeypatch: pytest.MonkeyPatch, call: str, pushed: int, pulls: int
+    world: World,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    call: str,
+    pushed: int,
+    pulls: int,
 ) -> None:
+    caplog.set_level(logging.INFO)
     world.planned()
     world.agents.good()
     world.steps(3)
@@ -488,6 +494,7 @@ def test_cancel_during_publish(
     assert world.github.merges == []
     # The loop must learn the end of a PR that is already open.
     assert world.task().pull == (1 if pulls else None)
+    assert ("task 1: PR #1 is already open" in caplog.messages) == bool(pulls)
 
 
 def test_feedback_stays_after_a_timeout(world: World) -> None:
@@ -558,7 +565,7 @@ def test_run_command(
 ) -> None:
     caplog.set_level(logging.INFO)
     code, text = command("run")
-    assert code == 1 and "cannot read the GitHub token" in text
+    assert code == 1 and "cannot read the git host token" in text
 
     def stop(_: Orchestrator) -> None:
         raise KeyboardInterrupt

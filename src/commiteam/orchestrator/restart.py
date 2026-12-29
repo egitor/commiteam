@@ -204,10 +204,10 @@ def next_step(task: Task) -> str:
         return "The task is in work. See `status` for its state."
     if task.pull is not None:
         if not has_commit(task):
-            return f"Merge or close PR #{task.pull} on GitHub, then see `status`."
+            return f"Merge or close PR #{task.pull}, then see `status`."
         if task.state == "waits_merge":
             return (
-                f"Merge or close PR #{task.pull} on GitHub, or send it back with "
+                f"Merge or close PR #{task.pull}, or send it back with "
                 f"`send-back {task.id}` and the feedback on stdin."
             )
         again = ""
@@ -215,7 +215,7 @@ def next_step(task: Task) -> str:
             again = f"Continue from the review with `retry {task.id}`. Or: "
         return (
             f"{again}Revise PR #{task.pull} with `send-back {task.id}` and the "
-            "feedback on stdin, or close the PR on GitHub to start from zero."
+            "feedback on stdin, or close the PR to start from zero."
         )
     if task.waits_approval:
         return (

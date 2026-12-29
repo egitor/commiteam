@@ -204,7 +204,7 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     add = commands.add_parser(
         "add",
-        help="add a task with a title and a text from stdin, or from a GitHub issue",
+        help="add a task with a title and a text from stdin, or from an issue",
     )
     add.add_argument("title", nargs="?", help="its text comes from stdin")
     add.add_argument(
@@ -213,14 +213,14 @@ def _parser() -> argparse.ArgumentParser:
         # As for --after: a second value must be refused.
         action="append",
         metavar="NUMBER",
-        help="take the title and the text from this GitHub issue, not from a title "
+        help="take the title and the text from this issue, not from a title "
         "and stdin, and close it as with --closes",
     )
     add.add_argument(
         "--closes",
         type=_issue,
         metavar="ISSUE",
-        help="close this GitHub issue when the PR merges into the default branch",
+        help="close this issue when the PR merges into the default branch",
     )
     add.add_argument(
         "--allow-protected",
@@ -665,7 +665,7 @@ def _cancel(store: Store, id: int) -> None:
             break
     print(f"Task {id} is cancelled.")
     if task.pull is not None:
-        print(f"PR #{task.pull} stays open on GitHub.")
+        print(f"PR #{task.pull} stays open.")
     if task.state == "publish":
         print(
             "If the loop has already sent the PR or the merge, "
@@ -837,7 +837,7 @@ def _retry(
         # If the PR is closed, the loop would cancel the queued task.
         raise UserError(
             f"cannot confirm that PR #{task.pull} is open, so task {id} is unchanged. "
-            f"Restore GitHub access and run `retry {id}` again."
+            f"Restore access to the git host and run `retry {id}` again."
         )
     start = chosen_start(task, start)
     step = _target(config, store, workflow, task, start, "retry")

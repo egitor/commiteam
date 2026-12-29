@@ -57,7 +57,7 @@ def blocked_note(task: Task, blocked: str, base: str, *, in_work: bool) -> str:
                 f"`retry {task.id} --from implement`, which starts a new branch."
             )
         return f"{reason} Fix it in {base} and run `retry {task.id}`."
-    pull = f"PR #{task.pull} on GitHub."
+    pull = f"PR #{task.pull}."
     if in_work:
         return f"{reason} Merge or close {pull}"
     return (

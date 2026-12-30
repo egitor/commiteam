@@ -49,6 +49,10 @@ ZONES = Zones(
         ("src/CLAUDE.local.md", "closed"),
         ("AGENTS.override.md", "closed"),
         ("src/claude/a.py", "open"),
+        # The CI of GitLab.
+        ("src/.gitlab-ci.yml", "closed"),
+        ("docs/.GITLAB/a", "closed"),
+        ("src/.gitlab-ci.yml.example", "open"),
     ],
 )
 def test_zone_of_a_path(path: str, zone: str) -> None:
@@ -156,6 +160,25 @@ def test_text_names_every_zone(allow_protected: bool) -> None:
             assert listed == [f"- {entry}" for entry in entries]
     assert ("the maintainer merges the PR" in text) == allow_protected
     assert "say so in your answer" in text
+
+
+def test_a_protected_entry_cannot_open_the_ci_of_gitlab() -> None:
+    zones = Zones(open=[], protected=["**"], guards=None)
+    assert zones.zone(".gitlab-ci.yml") == "closed"
+
+
+@pytest.mark.parametrize("allow_protected", [False, True])
+def test_text_names_the_closed_files(allow_protected: bool) -> None:
+    # Literal names: a name that leaves the list must not leave the test too.
+    names = [
+        *("AGENTS.md", "AGENTS.override.md", "CLAUDE.md", "CLAUDE.local.md"),
+        *(".agents", ".claude", ".codex", "uv.lock"),
+        *(".github", ".gitlab", ".gitlab-ci.yml"),
+    ]
+    text = zones_text(ZONES, allow_protected)
+    _, _, rest = text.partition("\n\nAlways closed, in any folder:\n")
+    listed = rest.split("\n\n")[0].splitlines()
+    assert sorted(listed) == sorted(f"- {name}" for name in names)
 
 
 def test_text_of_empty_zones() -> None:

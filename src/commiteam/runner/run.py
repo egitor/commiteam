@@ -423,7 +423,12 @@ def _tree(repo: Path, commit: str) -> str:
 
 def _fetch(repo: Path, source: str, refspec: str, *extra: str) -> None:
     # fsck refuses broken objects and paths like ".git" or ".." from the sandbox.
-    options = ("--quiet", "--no-tags", "--no-recurse-submodules", *extra)
+    # A cleanup of git in the background could write into the temporary clone while
+    # it is removed, and then the loop does not get the result of the run.
+    options = (
+        *("--quiet", "--no-tags", "--no-recurse-submodules"),
+        *("--no-auto-maintenance", *extra),
+    )
     _git(repo, "-c", "fetch.fsckObjects=true", "fetch", *options, source, refspec)
 
 

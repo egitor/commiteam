@@ -474,6 +474,9 @@ def test_config_without_guards(tmp_path: Path) -> None:
         ".github/**",
         "uv.lock",
         "a/UV.LOCK",
+        ".gitlab-ci.yml",
+        ".gitlab/**",
+        "a/.GitLab-CI.yml",
     ],
 )
 @pytest.mark.parametrize("place", ["open", "protected", "guards"])

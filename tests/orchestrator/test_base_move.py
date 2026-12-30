@@ -195,6 +195,7 @@ RULES = [f"rule {number}" for number in range(20)]
     ("path", "reason"),
     [
         ("AGENTS.md", "always closed"),
+        (".gitlab/rules.md", "always closed"),
         ("tools/rules.md", "no permission"),
         ("docs/rules.md", "outside the write zone"),
     ],

@@ -74,7 +74,7 @@ publish:
 
 # Which files a task may change. The platform tells every role its zones and checks
 # every commit. A path that is in no list is closed. AGENTS.md, CLAUDE.md, .github,
-# uv.lock and the settings of the agents are always closed.
+# .gitlab, .gitlab-ci.yml, uv.lock and the settings of the agents are always closed.
 zones:
   # In every task.
   open:

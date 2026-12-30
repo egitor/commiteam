@@ -39,6 +39,8 @@ The platform works with gitlab.com and with the GitLab server of a company, over
 - Create a token with the role **Developer** and the scope **api**, for example a project access token. Save it in the Keychain as above, under the name in `token_command`.
 - Make `main` a **protected branch**, so that this token cannot merge into it or push to it. GitLab carries out a line of a description that starts with `/` as a command, and this protection holds also then.
 - For a server with a certificate of your company, set `ca_file` to the file with the certificates to trust. The check of the certificate is always on. Python checks more strictly than git: for example, the certificate of your authority needs the extension "key usage".
+- Change the git host or the project only when no task is unfinished. The queue knows a PR only by its number, so a task could get the state of an unrelated PR.
+- In your clone of the project, keep no git settings that change where or how git connects, such as `url.<x>.insteadOf` or a proxy. The platform does not check them.
 - Keep `publish.merge: manual`: only you merge, on the page of GitLab. The platform sees it and marks the task as merged.
 - `add --issue NUMBER` takes an issue of the project, but [no confidential one](../docs/VISION.md#47-tasks-notifications-and-the-digest).
 

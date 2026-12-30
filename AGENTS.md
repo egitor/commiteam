@@ -14,7 +14,7 @@ A product: an autonomous AI agent platform. Its control configuration says which
 - `src/commiteam/` must not know the projects it runs: no project names, domain logic, data or secrets. Project settings, roles and prompts belong to the control configuration. The tests use the small configuration in `tests/fixtures/config/`.
 - Generalize at the boundaries in `docs/VISION.md`, section 4.8: each gets a narrow interface. Elsewhere, build only for the cases that exist.
 - New code that chooses the next step or builds a text is a function without input and output ([ADR 0026](docs/adr/0026-one-program-with-decisions-apart-from-actions.md)).
-- Only `src/commiteam/orchestrator/github.py` calls the GitHub API, and only `src/commiteam/orchestrator/store.py` opens the queue database.
+- Only `src/commiteam/orchestrator/github.py` calls the GitHub API, only `src/commiteam/orchestrator/gitlab.py` calls the GitLab API, and only `src/commiteam/orchestrator/store.py` opens the queue database.
 - A step that repeats a push, a merge or an edit of a PR first reads what already happened on the git host.
 - Agents start only through `run(role, task)`. Role permissions live in YAML. A change of sandbox (sbx, OpenShell), agent, auth (subscription, API), secret store or git host touches only its adapter.
 - The orchestrator is a deterministic state machine, not an agent. Agents exchange artifacts, not chat messages.
@@ -31,6 +31,8 @@ A product: an autonomous AI agent platform. Its control configuration says which
 The maintainer accepts these limits for every task. A problem that needs something else does not block a change. Name it as a known limit, and add no behaviour, code or tests for it. Checks and tests that exist stay.
 
 - The maintainer changes the zones only when no task is unfinished.
+- The maintainer changes the git host or its project in `config.yaml` only when no task is unfinished. A saved PR number belongs to one project, so after such a change a task could get the state of an unrelated PR.
+- The maintainer keeps settings that change where or how git connects, such as `url.<x>.insteadOf` or a proxy, out of the git configuration of the project's clone.
 - The maintainer updates the platform only when no task is unfinished. So no task has to go on after an update in the middle of its steps. The upgrade of the queue still keeps all tasks and runs readable.
 - The maintainer gives the next command for a task only when the last one has ended. So a command that hangs while a second command changes the same task may drop a finished result or a comment. A command while the loop works on the task is normal use, and this limit does not cover it.
 - The maintainer does not change `config.yaml` or a role while a step runs. A running step may use the configuration that the loop loaded before it, and the change counts from the next step.
@@ -84,4 +86,4 @@ For code changes, run `make check`. For documentation changes, check links and c
 
 ## Git
 
-- Agents in sandboxes have no git credentials. Only the orchestrator on the host holds the GitHub token.
+- Agents in sandboxes have no git credentials. Only the orchestrator on the host holds the token of the git host.

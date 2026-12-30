@@ -50,7 +50,6 @@ from commiteam.orchestrator.gitlab import GitLab
 from commiteam.orchestrator.issue import (
     arguments_refusal,
     comments_note,
-    host_refusal,
     issue_refusal,
 )
 from commiteam.orchestrator.limits import limit_lines
@@ -367,8 +366,6 @@ def _add_issue(
 ) -> None:
     # A number that no issue can have must not reach the git host.
     check_issue_number(number)
-    if reason := host_refusal(gitlab=config.gitlab is not None):
-        raise UserError(reason)
     issue = _git_host(config).issue(number)
     if reason := issue_refusal(number, issue):
         raise UserError(reason)

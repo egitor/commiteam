@@ -71,7 +71,8 @@ class Issue:
     # "" if the issue has none. The line ends are "\n".
     text: str
     closed: bool
-    # The host counts a pull request as an issue too.
+    # GitHub counts a pull request as an issue too. On GitLab it is always False,
+    # because issues and merge requests have separate numbers.
     is_pull: bool
     comments: int
 
@@ -138,9 +139,10 @@ class GitHost(Protocol):
         ...
 
     def issue(self, number: int) -> Issue:
-        """Read an issue, open or closed, or the pull request with this number.
+        """Read an issue, open or closed. GitHub also gives the pull request with
+        this number.
 
         Raise RunError with a message for the maintainer if the host does not give it,
-        also if the adapter cannot read issues yet.
+        and for an issue that is confidential, or that may be.
         """
         ...

@@ -40,7 +40,7 @@ The platform works with gitlab.com and with the GitLab server of a company, over
 - Make `main` a **protected branch**, so that this token cannot merge into it or push to it. GitLab carries out a line of a description that starts with `/` as a command, and this protection holds also then.
 - For a server with a certificate of your company, set `ca_file` to the file with the certificates to trust. The check of the certificate is always on. Python checks more strictly than git: for example, the certificate of your authority needs the extension "key usage".
 - Keep `publish.merge: manual`: only you merge, on the page of GitLab. The platform sees it and marks the task as merged.
-- `add --issue` is not possible yet. Give the title and the text, and `--closes NUMBER`.
+- `add --issue NUMBER` takes an issue of the project, but [no confidential one](../docs/VISION.md#47-tasks-notifications-and-the-digest).
 
 ## Work with tasks
 

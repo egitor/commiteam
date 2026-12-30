@@ -20,15 +20,22 @@ def arguments_refusal(
     return None
 
 
-GITLAB_REFUSAL = (
-    "`add --issue` is not possible yet with a GitLab project. Give a title and the "
-    "text on stdin, and `--closes NUMBER`."
-)
-
-
-def host_refusal(*, gitlab: bool) -> str | None:
-    """Why no issue can be read from the git host of the project. None: it can."""
-    return GITLAB_REFUSAL if gitlab else None
+def confidential_refusal(number: int, confidential: object) -> str | None:
+    """Why the text of a GitLab issue must not be read, from its field
+    "confidential". None: it can."""
+    # Only the JSON value false is clear: 0 == False in Python.
+    if confidential is False:
+        return None
+    reason = (
+        "The text of a task goes into the repository and into the description of "
+        "the PR, and more people can read it there."
+    )
+    if confidential is True:
+        return f"the issue #{number} is confidential. {reason}"
+    return (
+        f"GitLab does not say clearly that the issue #{number} is not confidential, "
+        f"so it is refused. {reason}"
+    )
 
 
 def issue_refusal(number: int, issue: Issue) -> str | None:

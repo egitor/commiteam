@@ -796,6 +796,7 @@ class FakeLab(urllib.request.HTTPSHandler):
         super().__init__()
         self.remote = remote
         self.pulls: dict[int, dict[str, Any]] = {}
+        self.issues: dict[int, dict[str, Any]] = {}
         self.sent: list[str] = []
         # The PR is created, but its answer is lost.
         self.lose_answer = False
@@ -820,6 +821,8 @@ class FakeLab(urllib.request.HTTPSHandler):
 
     def answer(self, method: str, path: list[str], body: Any) -> tuple[int, Any]:
         match method, path:
+            case "GET", ["issues", issue]:
+                return 200, self.issues[int(issue)]
             case "GET", ["merge_requests"]:
                 return 200, [self.shown(number) for number in self.pulls]
             case "POST", ["merge_requests"]:
@@ -921,6 +924,35 @@ def test_gitlab_task_waits_for_the_maintainer_and_is_merged(
     loop.refresh()
 
     assert (store.get(1).state, store.get(1).note) == ("merged", None)
+    assert_nothing_was_merged(lab)
+
+
+def test_gitlab_task_from_an_issue_closes_it(lab_world: dict[str, Any]) -> None:
+    store: Store = lab_world["store"]
+    lab: FakeLab = lab_world["lab"]
+    lab.issues[12] = {
+        "title": "Add zero",
+        "description": "Support zero.",
+        "state": "opened",
+        "confidential": False,
+        "user_notes_count": 0,
+    }
+    arguments = ["--config", str(lab_world["config_file"])]
+    assert main([*arguments, "add", "--issue", "12"]) == 0
+    lab.issues[12] |= {"title": "New title", "description": "New", "state": "closed"}
+    for _ in range(6):
+        assert lab_world["loop"].step()
+
+    task = store.get(1)
+    assert (task.state, task.title, task.text, task.issue) == (
+        "waits_merge",
+        "Add zero",
+        "Support zero.",
+        12,
+    )
+    assert "\n> Add zero\n> \n> Support zero.\n" in last_input(lab_world, "implement")
+    assert "\nCloses #12\n" in lab.pulls[1]["description"]
+    assert lab.sent.count("GET issues/12") == 1
     assert_nothing_was_merged(lab)
 
 

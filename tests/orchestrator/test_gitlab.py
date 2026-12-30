@@ -2,32 +2,17 @@
 way of a task is in tests/test_flow.py."""
 
 import argparse
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
 
 from commiteam.orchestrator.__main__ import _git_host, _start_loop
 from commiteam.orchestrator.github import GitHub
 from commiteam.runner.config import load_config
 from commiteam.runner.process import RunError
 
-from .world import FakeGitHub, World, use_token
-
-GITLAB: dict[str, Any] = {
-    "url": "https://gitlab.example.com",
-    "project": "group/name",
-    "token_command": ["false"],
-}
-
-
-def use_gitlab(world: World, **change: Any) -> None:
-    config = yaml.safe_load(world.config_file.read_text())
-    config.pop("github", None)
-    config |= {"gitlab": GITLAB | change, "publish": {"merge": "manual"}}
-    world.config_file.write_text(yaml.safe_dump(config))
+from .world import GITLAB, FakeGitHub, World, use_gitlab, use_token
 
 
 def test_the_configuration_chooses_the_adapter(
@@ -100,21 +85,3 @@ def test_wrong_gitlab_settings_make_the_loop_wait(world: World) -> None:
     use_gitlab(world, url="http://gitlab.example.com")
     assert not world.loop._look()
     assert (world.task().state, world.agents.calls) == ("analyze", [])
-
-
-def test_add_issue_is_not_possible_yet(
-    world: World,
-    command: Callable[..., tuple[int, str]],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    def forbidden(*args: object) -> None:
-        raise AssertionError("no token and no request")
-
-    for name in ("TokenCommand", "GitHub", "GitLab"):
-        monkeypatch.setattr(f"commiteam.orchestrator.__main__.{name}", forbidden)
-    use_gitlab(world)
-
-    code, output = command("add", "--issue", "42")
-
-    assert code == 1 and "not possible yet with a GitLab project" in output
-    assert world.store.tasks() == []

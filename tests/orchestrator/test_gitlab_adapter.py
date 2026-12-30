@@ -23,7 +23,7 @@ from urllib.response import addinfourl
 import pytest
 
 from commiteam.orchestrator import git_remote, gitlab
-from commiteam.orchestrator.git_host import Pull
+from commiteam.orchestrator.git_host import Issue, Pull
 from commiteam.orchestrator.gitlab import GitLab, _title
 from commiteam.runner.process import RunError, call
 
@@ -283,12 +283,114 @@ def test_edit_changes_only_the_description(api: FakeApi, lab: GitLab) -> None:
     assert isinstance(data, bytes) and json.loads(data) == {"description": "New"}
 
 
-def test_merge_and_issue_send_no_request(api: FakeApi, lab: GitLab) -> None:
+def test_merge_sends_no_request(api: FakeApi, lab: GitLab) -> None:
     with pytest.raises(RunError, match="only the maintainer merges"):
         lab.merge(7, COMMIT, "T", "", base="main", base_sha=OLD, stop=lambda: False)
-    with pytest.raises(RunError, match="not possible yet"):
-        lab.issue(9)
     assert api.requests == []
+
+
+ISSUE = f"GET {SERVER}/api/v4/projects/group%2Fsubgroup%2Fname/issues/9"
+
+
+def issue_answer(**change: Any) -> tuple[int, Any]:
+    fields = {"title": "Secret title", "description": "Secret text", "state": "opened"}
+    return 200, fields | {"confidential": False, "user_notes_count": 0} | change
+
+
+@pytest.mark.parametrize(
+    ("change", "issue"),
+    [
+        ({}, Issue("Secret title", "Secret text", False, False, 0)),
+        (
+            {"description": "One\r\n\r\nTwo", "user_notes_count": 3},
+            Issue("Secret title", "One\n\nTwo", False, False, 3),
+        ),
+        ({"description": None}, Issue("Secret title", "", False, False, 0)),
+        ({"state": "closed"}, Issue("Secret title", "Secret text", True, False, 0)),
+        # An incident or a task of GitLab is taken like an issue.
+        (
+            {"issue_type": "incident"},
+            Issue("Secret title", "Secret text", False, False, 0),
+        ),
+    ],
+    ids=["open", "line-ends", "no-text", "closed", "incident"],
+)
+def test_issue(api: FakeApi, lab: GitLab, change: dict[str, Any], issue: Issue) -> None:
+    api.answers = [issue_answer(**change)]
+    assert lab.issue(9) == issue
+    assert api.sent() == [ISSUE]
+
+
+def refused_issue(api: FakeApi, lab: GitLab, answer: tuple[int, Any]) -> str:
+    api.answers = [answer]
+    with pytest.raises(RunError) as caught:
+        lab.issue(9)
+    assert api.sent() == [ISSUE]
+    return str(caught.value)
+
+
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [
+        ({"confidential": True}, "the issue #9 is confidential."),
+        ({"confidential": True, "state": "closed"}, "the issue #9 is confidential."),
+        ({"confidential": None}, "does not say clearly"),
+        ({"confidential": "false"}, "does not say clearly"),
+        ({"confidential": 0}, "does not say clearly"),
+    ],
+    ids=["true", "true-closed", "null", "text", "zero"],
+)
+def test_issue_that_may_be_confidential_is_refused(
+    api: FakeApi, lab: GitLab, change: dict[str, Any], reason: str
+) -> None:
+    message = refused_issue(api, lab, issue_answer(**change))
+    assert reason in message and "more people can read it" in message
+    assert "Secret" not in message
+
+
+def test_issue_without_the_field_confidential_is_refused(
+    api: FakeApi, lab: GitLab
+) -> None:
+    status, fields = issue_answer()
+    del fields["confidential"]
+    message = refused_issue(api, lab, (status, fields))
+    assert "does not say clearly that the issue #9 is not confidential" in message
+    assert "Secret" not in message
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        (200, ["Secret"]),
+        issue_answer(state="reopened"),
+        issue_answer(title=None),
+        issue_answer(user_notes_count=None),
+        (200, {"title": "Secret", "state": "opened", "confidential": False}),
+    ],
+    ids=["list", "state", "title", "comments", "missing-fields"],
+)
+def test_unusable_issue_is_an_error(
+    api: FakeApi, lab: GitLab, answer: tuple[int, Any]
+) -> None:
+    message = refused_issue(api, lab, answer)
+    assert message == "GitLab GET issues/9: the answer is not an issue"
+
+
+def test_issue_status_404_has_two_possible_causes(api: FakeApi, lab: GitLab) -> None:
+    answer = (404, {"message": "404 Issue Not Found"})
+    assert refused_issue(api, lab, answer) == (
+        "GitLab does not give the issue #9. Status 404 can mean that the issue does "
+        "not exist or that the token may not read it. "
+        "GitLab GET issues/9: status 404: 404 Issue Not Found"
+    )
+
+
+@pytest.mark.parametrize("status", [301, 401, 403, 500])
+def test_issue_status_says_no_more_than_it_shows(
+    api: FakeApi, lab: GitLab, status: int
+) -> None:
+    message = refused_issue(api, lab, (status, {"message": f"words {TOKEN}"}))
+    assert message == f"GitLab GET issues/9: status {status}: words ***"
 
 
 @pytest.mark.parametrize(

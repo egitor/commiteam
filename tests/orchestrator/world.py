@@ -807,6 +807,20 @@ def use_github(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
+GITLAB: dict[str, Any] = {
+    "url": "https://gitlab.example.com",
+    "project": "group/name",
+    "token_command": ["false"],
+}
+
+
+def use_gitlab(world: World, **change: Any) -> None:
+    config = yaml.safe_load(world.config_file.read_text())
+    config.pop("github", None)
+    config |= {"gitlab": GITLAB | change, "publish": {"merge": "manual"}}
+    world.config_file.write_text(yaml.safe_dump(config))
+
+
 Output = Callable[..., tuple[int, str, str]]
 
 

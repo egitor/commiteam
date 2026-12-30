@@ -1,5 +1,6 @@
-"""Move a branch to GitLab and open its merge request. Only this code uses the GitLab
-token. On GitLab only the maintainer merges, so no request here merges."""
+"""Move a branch to GitLab, open its merge request and read an issue. Only this code
+uses the GitLab token. On GitLab only the maintainer merges, so no request here
+merges."""
 
 import base64
 import contextlib
@@ -23,7 +24,7 @@ from commiteam.orchestrator.git_host import (
     read_while,
 )
 from commiteam.orchestrator.git_remote import GitRemote, git_env
-from commiteam.orchestrator.issue import GITLAB_REFUSAL
+from commiteam.orchestrator.issue import confidential_refusal
 from commiteam.runner.process import RunError
 
 TIMEOUT_S = 30
@@ -172,7 +173,12 @@ class GitLab:
         return _with_commit(_pull(answer), number)
 
     def issue(self, number: int) -> Issue:
-        raise RunError(GITLAB_REFUSAL)
+        try:
+            answer = self._api("GET", f"issues/{number}")
+        except ApiError as error:
+            problem = _issue_problem(number, error.status, str(error))
+            raise RunError(problem) from None
+        return _issue(answer, number)
 
     def _read(self, number: int) -> Pull:
         return _pull(self._api("GET", f"merge_requests/{number}"))
@@ -262,6 +268,44 @@ def _number(answer: Any) -> int:
         case {"iid": int(number)}:
             return number
     raise RunError("GitLab: the answer has no number of a PR")
+
+
+def _issue(answer: Any, number: int) -> Issue:
+    """The issue of an answer. A confidential one is refused here, so that its title
+    and text go no further."""
+    problem = f"GitLab GET issues/{number}: the answer is not an issue"
+    if not isinstance(answer, dict):
+        raise RunError(problem)
+    # Before the other fields: this reason counts, whatever else the answer says.
+    if reason := confidential_refusal(number, answer.get("confidential")):
+        raise RunError(reason)
+    match answer:
+        case {
+            "title": str(title),
+            "description": str() | None as description,
+            "state": "opened" | "closed" as state,
+            "user_notes_count": int(comments),
+        }:
+            return Issue(
+                title,
+                (description or "").replace("\r\n", "\n"),
+                closed=state == "closed",
+                # Issues and merge requests have separate numbers.
+                is_pull=False,
+                comments=comments,
+            )
+    raise RunError(problem)
+
+
+def _issue_problem(number: int, status: int, message: str) -> str:
+    """Why GitLab did not give the issue. message has the words of GitLab. Claim no
+    more than the status shows."""
+    if status == 404:
+        return (
+            f"GitLab does not give the issue #{number}. Status 404 can mean that the "
+            f"issue does not exist or that the token may not read it. {message}"
+        )
+    return message
 
 
 def _own_pulls(answer: Any, branch: str) -> list[tuple[int, bool]]:

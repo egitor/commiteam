@@ -38,7 +38,7 @@ In a clone you need no installation: use `uv run commiteam`.
 
 ## Configuration
 
-Each `config.yaml` has either the block `github` or the block `gitlab`, for the git host of the project ([both in the example](demo/config.yaml)). The messages of the platform say "PR" for a merge request too. On GitLab, `add --issue` is not possible yet.
+Each `config.yaml` has either the block `github` or the block `gitlab`, for the git host of the project ([both in the example](demo/config.yaml)). The messages of the platform say "PR" for a merge request too.
 
 Each `config.yaml` must also say who merges the PRs:
 

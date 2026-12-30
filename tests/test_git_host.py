@@ -1,8 +1,8 @@
 """The rules that every git host keeps. The tests use only the interface GitHost.
 
 Only the preparation knows which host it is: git works with a local repository and the
-REST API is a fake HTTPS handler. The rules of merge() and issue() are only for GitHub:
-the adapter for GitLab refuses both.
+REST API is a fake HTTPS handler. The rules of merge() are only for GitHub: the adapter
+for GitLab refuses it.
 """
 
 import base64
@@ -169,6 +169,9 @@ class FakeGitLabApi(FakeApi):
                 "target_project_id": 1,
             }
             return 200, [entry] if self.pull else []
+        if request == f"GET {SERVER}/api/v4/projects/owner%2Fname/issues/9":
+            fields = {"title": "Title", "description": "Text", "state": "opened"}
+            return 200, fields | {"confidential": False, "user_notes_count": 2}
         raise AssertionError(f"unexpected request: {request}")
 
 
@@ -387,7 +390,6 @@ def test_open_pull_finds_the_one_from_before_a_crash(host: GitHost) -> None:
     assert host.find_pull("agent/1") == 7
 
 
-@only_github
 @pytest.mark.usefixtures("api")
 def test_issue_is_read_as_often_as_asked(host: GitHost) -> None:
     for _ in range(2):

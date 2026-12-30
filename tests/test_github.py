@@ -14,7 +14,7 @@ from urllib.response import addinfourl
 
 import pytest
 
-from commiteam.orchestrator import github
+from commiteam.orchestrator import git_remote, github
 from commiteam.orchestrator.git_host import Issue, Merge, MissingBranch, Pull
 from commiteam.orchestrator.github import GitHub, base_result, pull_result
 from commiteam.runner.process import RunError, call
@@ -96,11 +96,11 @@ def spy_on_git(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, dict[str, str
     """Collect the arguments and the environment of every git process."""
     seen: list[tuple[str, dict[str, str]]] = []
 
-    def spy(*command: str, env: dict[str, str]) -> str:
+    def spy(*command: str, env: dict[str, str], unset: tuple[str, ...]) -> str:
         seen.append((" ".join(command), env))
-        return call(*command, env=env)
+        return call(*command, env=env, unset=unset)
 
-    monkeypatch.setattr(github, "call", spy)
+    monkeypatch.setattr(git_remote, "call", spy)
     return seen
 
 

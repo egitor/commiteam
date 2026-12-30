@@ -1,18 +1,24 @@
 """The parts of a description of a PR, without input and output."""
 
+import json
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 
 from commiteam.orchestrator.pull_text import (
+    _corrected,
+    _notice,
+    _warning,
     check_text,
     feedback_text,
     full_description,
     names_commit,
 )
-from commiteam.orchestrator.store import BaseMove, SqliteStore, Task
+from commiteam.orchestrator.store import BaseMove, OwnerFeedback, SqliteStore, Task
 from commiteam.runner.artifact import Artifact
+from commiteam.runner.zones import Zones
 
 CUT = (
     "The check command passed on this commit in a new sandbox. It is too long "
@@ -182,3 +188,61 @@ def test_kept_review_claims_no_check_without_one(tmp_path: Path) -> None:
 
 def test_review_of_the_commit_itself_has_no_notice(tmp_path: Path) -> None:
     assert NOTICE not in description(tmp_path, HEAD, command="make check")
+
+
+def outside_blocks(text: str) -> list[str]:
+    """The lines that no code block holds, by the rules of CommonMark for fences."""
+    lines, fence = [], ""
+    for line in re.split(r"\r\n|\r|\n", text):
+        if not fence:
+            if opened := re.match(r" {0,3}(`{3,}|~{3,})", line):
+                fence = opened[1]
+            else:
+                lines.append(line)
+        elif re.fullmatch(rf" {{0,3}}{fence[0]}{{{len(fence)},}}[ \t]*", line):
+            fence = ""
+    assert not fence
+    return lines
+
+
+@pytest.mark.parametrize("long", [0, 100_000], ids=["full", "shortened"])
+@pytest.mark.parametrize("end", ["\n", "\r\n", "\r"], ids=["lf", "crlf", "cr"])
+def test_no_quoted_text_starts_a_line_with_a_slash(
+    tmp_path: Path, end: str, long: int
+) -> None:
+    """GitLab carries out such a line of a description as a command."""
+    parts = ["/merge", "```", "/close", "````text", "/approve", "~~~", "/label x", ""]
+    hostile = end.join(parts) + "x" * long
+    task = moved_task(tmp_path, hostile).model_copy(
+        update={
+            "spec": hostile,
+            "design": hostile,
+            "pull": 1,
+            "issue": 5,
+            "owner_history": (OwnerFeedback(text=hostile, pull=1),),
+        }
+    )
+    verdict = {"verdict": "approve", "findings": [], "summary": hostile}
+    zones = Zones(open=[], protected=[], guards=None)
+    warnings = _warning(["a.py", hostile], zones)
+    body = full_description(
+        task,
+        author=run_of(HEAD, hostile),
+        files=hostile,
+        command=f"make{end}/merge",
+        approval=run_of(HEAD, json.dumps(verdict)),
+        vendor_warnings=[],
+        conflicts=hostile,
+        warnings=warnings,
+    )
+    corrected = [
+        _corrected(body, new, _notice(task.id), commit, task.issue)
+        for new in (warnings, ("", ""), _warning(["b.py"], zones))
+        for commit in (HEAD, REVIEWED)
+    ]
+
+    for text in (body, *corrected):
+        assert not [line for line in outside_blocks(text) if line.startswith("/")]
+    # The check above has something to find.
+    assert "/merge" in body
+    assert "Closes #5" in outside_blocks(body)

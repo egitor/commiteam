@@ -4,11 +4,12 @@ It is a folder with config.yaml and roles/. It is not a part of that repository,
 so an agent cannot see or change it. run() checks this.
 """
 
+import re
 from pathlib import Path
 from typing import Annotated, Literal, Self
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from commiteam.runner.roles import ROLE_NAME
 from commiteam.runner.sbx import SandboxConfig
@@ -18,6 +19,14 @@ from commiteam.runner.zones import Zones
 Text = Annotated[str, Field(pattern=r"\S")]
 RoleName = Annotated[str, Field(pattern=f"^{ROLE_NAME.pattern}$")]
 HostPath = Annotated[str, Field(pattern=r"^(~/|/)")]
+# A command on the host, with its arguments.
+Command = Annotated[list[Text], Field(min_length=1)]
+# Only a server and its port: a path would put the API somewhere else.
+_SERVER = re.compile(
+    r"(?i:https)://(?:[A-Za-z0-9][A-Za-z0-9._-]*|\[[0-9A-Fa-f:.]+\])(?::(\d{1,5}))?/?",
+    re.ASCII,
+)
+_PART = r"[A-Za-z0-9_][A-Za-z0-9_.-]*"
 # Who merges a PR that is ready. "auto" is no permission: the proof must be complete.
 MergeRule = Literal["auto", "manual"]
 
@@ -79,7 +88,41 @@ class Publish(_Strict):
 class GitHub(_Strict):
     repo: Annotated[str, Field(pattern=r"^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$")]
     # A host command that prints the token. The token itself is never in a file here.
-    token_command: Annotated[list[Text], Field(min_length=1)]
+    token_command: Command
+
+
+class GitLab(_Strict):
+    # The address of the server.
+    url: str
+    # The path of the project with all its groups.
+    project: str
+    # As for GitHub.
+    token_command: Command
+    # The certificates to trust, for a server with a certificate of a company.
+    ca_file: HostPath | None = None
+
+    @field_validator("url")
+    @classmethod
+    def _server(cls, url: str) -> str:
+        found = _SERVER.fullmatch(url)
+        if not found or (found[1] and not 1 <= int(found[1]) <= 65535):
+            raise ValueError(
+                "give only https://SERVER or https://SERVER:PORT. A server under a "
+                "path is not supported"
+            )
+        return url.lower().removesuffix("/")
+
+    @field_validator("project")
+    @classmethod
+    def _project_path(cls, project: str) -> str:
+        if not re.fullmatch(f"{_PART}(?:/{_PART})+", project) or project.endswith(
+            ".git"
+        ):
+            raise ValueError(
+                "give the path of the project with all its groups, for example "
+                "group/subgroup/name, without .git"
+            )
+        return project
 
 
 # The share of a window from which the platform keeps the rest for the maintainer.
@@ -121,11 +164,24 @@ class Config(_Strict):
     workflow: Workflow
     publish: Publish
     zones: Zones
-    github: GitHub
+    # The git host of the project. Exactly one of the two keys is there.
+    github: GitHub | None = None
+    gitlab: GitLab | None = None
     # A host command that gets a short message for the maintainer on stdin. None: no
     # messages.
-    notify_command: Annotated[list[Text], Field(min_length=1)] | None = None
+    notify_command: Command | None = None
     reserve: Reserve | None = None
+
+    @model_validator(mode="after")
+    def _one_git_host(self) -> Self:
+        keys = self.model_fields_set & {"github", "gitlab"}
+        if len(keys) != 1 or (self.github or self.gitlab) is None:
+            raise ValueError("give exactly one of the keys github and gitlab")
+        if self.gitlab and self.publish.merge == "auto":
+            raise ValueError(
+                "on GitLab only the maintainer merges, set publish.merge: manual"
+            )
+        return self
 
 
 def load_config(path: Path) -> Config:

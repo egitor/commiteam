@@ -4,7 +4,7 @@ This folder is an example of a control configuration. It tells the platform whic
 
 | File | What it has |
 |---|---|
-| `config.yaml` | The project, the workflow, the files that agents may change, the sandboxes and the GitHub access |
+| `config.yaml` | The project, the workflow, the files that agents may change, the sandboxes and the access to GitHub or GitLab |
 | `roles/*.yaml` | The model, the limits and the rights of each role |
 | `roles/prompts/*.md` | The prompts |
 | `build-image.sh` | Builds the sandbox image with the packages of your project |
@@ -13,12 +13,12 @@ The platform reads this folder only from the outside: the agents of your project
 
 ## Before the first task
 
-You need macOS, `uv`, Docker Sandboxes (`sbx`), a Claude and a ChatGPT subscription, and a GitHub repository with a local clone of your project. To get the command `commiteam`, see [Installation](../README.md#installation) in the README of commiteam. You need no clone of commiteam for it.
+You need macOS, `uv`, Docker Sandboxes (`sbx`), a Claude and a ChatGPT subscription, and a GitHub repository or a GitLab project with a local clone of it. To get the command `commiteam`, see [Installation](../README.md#installation) in the README of commiteam. You need no clone of commiteam for it.
 
 1. **Copy the folder.** The installed package does not have it. Take it from the repository of commiteam, on GitHub or from a clone on any Mac, and copy it for example to `~/projects/example-control`. Keep it in a git repository of its own. It must not be inside the project: the platform refuses that.
-2. **Change `config.yaml`:** `repo`, `state_dir`, `author`, `zones` and `github`.
+2. **Change `config.yaml`:** `repo`, `state_dir`, `author`, `zones` and `github`, or [`gitlab` in place of it](#a-project-on-gitlab).
 3. **Log in** to Claude and to Codex in Docker Sandboxes ([documentation](https://docs.docker.com/ai/sandboxes/)). `sbx secret ls` shows the saved logins. The credentials stay on the host.
-4. **Create a GitHub token.** Use a fine-grained token for this one repository: Contents and Pull requests with read and write, and Issues with read if you add tasks from issues. Save it in the Keychain. The command asks for the token, so it does not get into the history of your shell:
+4. **Create a token.** For GitLab, see [below](#a-project-on-gitlab). For GitHub, use a fine-grained token for this one repository: Contents and Pull requests with read and write, and Issues with read if you add tasks from issues. Save it in the Keychain. The command asks for the token, so it does not get into the history of your shell:
 
    ```
    security add-generic-password -a "$USER" -s commiteam-github-example -w
@@ -30,6 +30,17 @@ You need macOS, `uv`, Docker Sandboxes (`sbx`), a Claude and a ChatGPT subscript
    ./build-image.sh claude
    ./build-image.sh codex
    ```
+
+## A project on GitLab
+
+The platform works with gitlab.com and with the GitLab server of a company, over `https`. A server under a path, such as `https://example.com/gitlab`, is not supported.
+
+- In `config.yaml`, delete the block `github` and use the block `gitlab`: `url`, `project` with all its groups, and `token_command`.
+- Create a token with the role **Developer** and the scope **api**, for example a project access token. Save it in the Keychain as above, under the name in `token_command`.
+- Make `main` a **protected branch**, so that this token cannot merge into it or push to it. GitLab carries out a line of a description that starts with `/` as a command, and this protection holds also then.
+- For a server with a certificate of your company, set `ca_file` to the file with the certificates to trust. The check of the certificate is always on. Python checks more strictly than git: for example, the certificate of your authority needs the extension "key usage".
+- Keep `publish.merge: manual`: only you merge, on the page of GitLab. The platform sees it and marks the task as merged.
+- `add --issue` is not possible yet. Give the title and the text, and `--closes NUMBER`.
 
 ## Work with tasks
 

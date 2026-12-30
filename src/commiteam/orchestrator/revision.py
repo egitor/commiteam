@@ -7,7 +7,7 @@ from commiteam.orchestrator.store import WAITS_OWNER, OwnerFeedback, Task
 
 
 def command_refusal(task: Task) -> str | None:
-    """Why `send-back` refuses the saved task before it asks GitHub, or None."""
+    """Why `send-back` refuses the saved task before it asks the host, or None."""
     if task.state in WAITS_OWNER and task.pull is not None:
         return None
     pull = ", no open PR" if task.pull is None else ""

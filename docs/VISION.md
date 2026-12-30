@@ -123,11 +123,11 @@ The reviews are not in the project. They stay in the queue of the platform, and 
 
 No `Spec:` line in the commit message is needed: `git blame` on a line of code gives the commit on `main`, and this commit also adds the feature folder (section 4.6). This holds for a squash merge. When the platform merges, the text of the final commit is the message of the last engineer commit in the branch, without its title line. If the message has no other text than the title line and `Co-Authored-By:` lines, the title line stays.
 
-The title of a task is only a name, and with an issue other people write it. So in the title of a PR and of a merged commit, the platform puts the number of a closing form in brackets: `Fixes #42` becomes `Fixes (#42)`. A task closes its own issue with the `Closes #N` line in the description of the PR.
+The title of a task is only a name, and with an issue other people write it. So in the title of a PR and of a merged commit, the platform puts the number of a closing form in brackets: `Fixes #42` becomes `Fixes (#42)`. A task closes its own issue with the `Closes #N` line in the description of the PR. GitLab knows more closing forms, for example `Closing issue #42`, so its adapter puts these numbers in brackets too.
 
 The text ends with one block of co-author lines, so the history shows which agents and models worked on the change. It has one line for each different pair of agent and model with a run of the analyst, the architect, the engineer or the reviewer in the task that ended with `ok`, also if its result was replaced later. The check is a command and gets no line. The names come from the run records, not from the role files, which can change during the task. The lines are in the order of the first such run, for example `Co-Authored-By: Claude (claude-opus-5-6) <noreply@anthropic.com>` or `Co-Authored-By: Codex (gpt-6.3-astra) <noreply@openai.com>`. A run without a recorded model gives only the name of the agent. Co-author lines at the end of the engineer message with one of these two addresses are replaced by these lines, and co-author lines with another address stay, before them. A line in another form or in another place, for example with the address in capital letters or above a `Signed-off-by:` line, stays, so it can name an agent twice.
 
-For a merge in the browser, GitHub makes the text, and the lines can be missing.
+For a merge in the browser, the git host makes the text, and the lines can be missing.
 
 ### 4.4 Repository rules
 
@@ -143,7 +143,7 @@ Each project has written rules for its repository and its remote: which PR merge
 
 A missing or failed review never counts as approval. A failed job check blocks the automatic merge. The job row describes the planned behavior.
 
-The git host is GitHub now. GitLab and others come later, through the git host adapter.
+The git host of a project is GitHub or GitLab. On GitLab only a human merges, also for a change that the rows above give to the platform: `config.yaml` with `merge: auto` is refused ([ADR 0037](adr/0037-only-the-owner-merges-on-gitlab.md)).
 
 ### 4.5 Deterministic checks
 
@@ -168,14 +168,14 @@ Prompts live in the control configuration, outside the project. So the maintaine
 
 Tasks can come from any source, and notifications go to Slack, Telegram, ntfy and others. Both go through adapters.
 
-- **Tasks.** Now: the orchestrator commands, also from a GitHub issue that the maintainer names. Next: GitHub Issues without a command of the maintainer. Jira and Linear later. The text of a task is untrusted input (principle 3).
+- **Tasks.** Now: the orchestrator commands, also from a GitHub issue that the maintainer names (not yet from a GitLab issue). Next: GitHub Issues without a command of the maintainer. Jira and Linear later. The text of a task is untrusted input (principle 3).
 - **Notifications.** Only blocking events, with a minimal text without project details. Today: the optional command `notify_command` of the maintainer, which the loop runs on the host with the text on stdin ([ADR 0030](adr/0030-a-command-of-the-owner-tells-them-that-the-platform-waits.md)). It gets a message when a task needs a decision of the maintainer, when a PR starts to wait for the merge of the maintainer, when the loop starts to wait because the configuration or a role file is wrong ([ADR 0032](adr/0032-wait-while-the-configuration-is-wrong.md)), and when the loop ends with an error. The text has the kind of the event, the number of the task if there is one, and the command to look at it. The command gets its own secrets. Later: the Apprise library, which supports about 100 services, with the credentials of a channel from the secret store, and a message about a long pause at a limit.
 - **Digest.** Built from the state store by code without an LLM, in English. It will come through the notification channel, and its period will be configurable. Today it is weekly and only a file: the loop writes the digest of each finished week to the state folder, and the command `digest` prints the current week so far. It names the step with the most work in the tasks that were merged in the week.
 - **Statistics.** The command `stats` compares the models and efforts of each role in one project, over all saved runs or a period that the maintainer chooses. The digest has the same rows for its week. Each row also shows the peak of the memory, the used CPUs and the wait for a CPU of its runs. The command also shows where the time of the tasks went that were merged in that period, from their timelines: the steps, the waits, the work sent back and the repeated runs.
 
 ### 4.8 Boundaries and adapters
 
-Each boundary of the platform gets an interface, so that a change of the environment changes only its adapter. The interface is narrow (a Python `Protocol`) and has contract tests. A way to load plugins comes with the second implementation of a boundary.
+Each boundary of the platform gets an interface, so that a change of the environment changes only its adapter. The interface is narrow (a Python `Protocol`) and has contract tests. There is no way to load plugins yet: for the git host, the key `github` or `gitlab` in `config.yaml` chooses the adapter.
 
 | Boundary | Now | Later | Contract |
 |---|---|---|---|
@@ -183,7 +183,7 @@ Each boundary of the platform gets an interface, so that a change of the environ
 | Agent | Claude Code, Codex | Other agent CLIs | The run result: status, usage, limit reset time |
 | Auth | Subscriptions | API keys | — |
 | Secrets | `token_command` with the macOS Keychain | `secret-tool`, `pass`, a vault | A secret never reaches logs, command arguments or agents |
-| Git host | GitHub REST | GitLab | The repository rules (section 4.4) |
+| Git host | GitHub REST, GitLab REST | Other git hosts | The repository rules (section 4.4) |
 | Task source | Orchestrator commands, also from a GitHub issue that the maintainer names | GitHub Issues without a command, Jira, Linear | Task text is untrusted |
 | Notifications | A command of the maintainer (`notify_command`) | Apprise | Blocking events only |
 | State store | SQLite | Postgres | Only the host reads it |
@@ -206,7 +206,7 @@ What the human decides inside a project is written in the documents of that proj
 | Risk | What we do |
 |---|---|
 | The subscription limits are shared by the agents and the maintainer's own work | The orchestrator pauses the work and goes on after the window resets. The maintainer can keep a part of each window for themselves ([ADR 0031](adr/0031-keep-a-part-of-the-limit-for-the-owner.md)). The limit usage is in the digest. Upgrade the subscription when needed |
-| A private GitHub repository on the free plan has no branch protection | Agents have no git credentials: they stay on the host ([ADR 0006](adr/0006-credentials-stay-on-the-host.md)). The platform merges only under the repository rules (section 4.4) |
+| A private GitHub repository on the free plan has no branch protection | Agents have no git credentials: they stay on the host ([ADR 0006](adr/0006-credentials-stay-on-the-host.md)). The platform merges only under the repository rules (section 4.4). On GitLab it never merges, and `main` is a protected branch that the token with the role Developer cannot change |
 | The history of features grows, and agents spend context on it | Two layers of documents (section 4.3). Agents read the current state, and the history only when needed |
 | Prompts grow with every fix, contradict each other and fit only old bugs | The order of fixes and the replay check (section 4.6) |
 | The terms of vendor subscriptions may limit automated use in a product for other people | Check the terms before the product goes to other users |

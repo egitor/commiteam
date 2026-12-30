@@ -6,6 +6,7 @@ from typing import Any, Literal
 import pytest
 
 from commiteam.orchestrator.git_host import Pull
+from commiteam.orchestrator.open_pull import can_lag, identity_refusal, lag_pause
 from commiteam.orchestrator.publish import (
     Proof,
     carries_forward,
@@ -602,3 +603,35 @@ def test_title_as_the_text_of_a_merged_commit() -> None:
     title = merged_title("Fixes #42", 50)
     assert merged_text("", title, []) == "Fixes (#42) (#50)"
     assert merged_text("T\n\nFixes #42\n", title, []) == "Fixes #42"
+
+
+@pytest.mark.parametrize(
+    ("branch", "ours"),
+    [("agent/2", True), ("agent/1", False), ("", False), (None, True)],
+    ids=["pull-branch", "another", "fork", "not-told"],
+)
+def test_identity_of_a_saved_pull(branch: str | None, ours: bool) -> None:
+    saved = task(pull=3, branch="agent/1", pull_branch="agent/2")
+    found = Pull("merged", HEAD, "main", None, "", branch)
+    assert (identity_refusal(saved, found) is None) == ours
+
+
+@pytest.mark.parametrize(
+    ("base", "expected", "lags"),
+    [
+        ("main", OTHER, True),
+        ("main", HEAD, False),
+        ("main", None, False),
+        ("other", OTHER, False),
+    ],
+)
+def test_which_pull_can_only_lag(base: str, expected: str | None, lags: bool) -> None:
+    found = Pull("open", HEAD, base, None, "")
+    assert can_lag(found, "main", expected) == lags
+
+
+@pytest.mark.parametrize(
+    ("tip", "pause"), [(OTHER, True), (HEAD, False), (None, False)]
+)
+def test_pause_only_if_the_branch_has_the_commit(tip: str | None, pause: bool) -> None:
+    assert (lag_pause(task(pull=3), OTHER, tip) is not None) == pause

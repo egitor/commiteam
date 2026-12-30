@@ -1,6 +1,7 @@
 """One task through the whole loop with the test roles.
 
-The runner, git and SQLite are real. sbx, the agents and the GitHub API are fakes.
+The runner, git and SQLite are real. sbx, the agents and the APIs of the git hosts are
+fakes.
 Instead of a push the remote fetches the commit, so this needs no push.
 """
 
@@ -21,9 +22,11 @@ from urllib.response import addinfourl
 import pytest
 import yaml
 
-from commiteam.orchestrator import agent_input, github
+from commiteam.orchestrator import agent_input, github, gitlab
 from commiteam.orchestrator.__main__ import main
+from commiteam.orchestrator.git_host import NoRedirect
 from commiteam.orchestrator.github import GitHub
+from commiteam.orchestrator.gitlab import GitLab
 from commiteam.orchestrator.machine import Orchestrator
 from commiteam.orchestrator.store import SqliteStore, Store
 
@@ -180,6 +183,24 @@ class FakeHub(urllib.request.HTTPSHandler):
         raise AssertionError(f"unexpected request: {method} {path}")
 
 
+def fetching_push(remote: Path) -> Any:
+    """In place of a push of an adapter: the remote fetches the commit."""
+
+    def push(
+        self: object,
+        root: Path,
+        commit: str,
+        branch: str,
+        *,
+        expected: str | None = None,
+    ) -> None:
+        if expected is not None:
+            assert git(remote, "rev-parse", branch) == expected
+        git(remote, "fetch", "-q", str(root), f"{commit}:refs/heads/{branch}")
+
+    return push
+
+
 @pytest.fixture
 def world(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_sbx: Path
@@ -217,19 +238,7 @@ def world(
         github, "_opener", urllib.request.build_opener(github._NoRedirect, hub)
     )
 
-    def push(
-        self: GitHub,
-        root: Path,
-        commit: str,
-        branch: str,
-        *,
-        expected: str | None = None,
-    ) -> None:
-        if expected is not None:
-            assert git(remote, "rev-parse", branch) == expected
-        git(remote, "fetch", "-q", str(root), f"{commit}:refs/heads/{branch}")
-
-    monkeypatch.setattr(GitHub, "push", push)
+    monkeypatch.setattr(GitHub, "push", fetching_push(remote))
     clock = Clock()
     # The place where the commands of the maintainer look for the queue.
     (tmp_path / "state").mkdir()
@@ -774,3 +783,255 @@ def test_lost_pull_with_another_head(world: dict[str, Any]) -> None:
     assert not any(line.startswith("PUT") for line in sent)
     assert loop.step()
     assert store.get(2).state == "design"
+
+
+SERVER = "https://gitlab.example.com"
+PROJECT = "group/sub/name"
+
+
+class FakeLab(urllib.request.HTTPSHandler):
+    """The REST API of one GitLab project, on top of a local remote."""
+
+    def __init__(self, remote: Path) -> None:
+        super().__init__()
+        self.remote = remote
+        self.pulls: dict[int, dict[str, Any]] = {}
+        self.sent: list[str] = []
+        # The PR is created, but its answer is lost.
+        self.lose_answer = False
+        # GitLab has not computed the commit of the PR yet.
+        self.no_commit = False
+
+    def https_open(self, req: urllib.request.Request) -> Any:
+        url = urllib.parse.urlparse(req.full_url)
+        path = url.path.removeprefix("/api/v4/projects/group%2Fsub%2Fname/")
+        method = req.get_method()
+        self.sent.append(f"{method} {path}")
+        body = json.loads(req.data) if isinstance(req.data, bytes) else {}
+        status, answer = self.answer(method, path.split("/"), body)
+        if self.lose_answer and method == "POST":
+            self.lose_answer = False
+            raise ConnectionResetError("the answer is lost")
+        response: Any = addinfourl(
+            io.BytesIO(json.dumps(answer).encode()), HTTPMessage(), req.full_url, status
+        )
+        response.msg = "fake"
+        return response
+
+    def answer(self, method: str, path: list[str], body: Any) -> tuple[int, Any]:
+        match method, path:
+            case "GET", ["merge_requests"]:
+                return 200, [self.shown(number) for number in self.pulls]
+            case "POST", ["merge_requests"]:
+                number = len(self.pulls) + 1
+                self.pulls[number] = body | {"state": "opened", "sha": None}
+                return 201, self.shown(number)
+            case "GET", ["merge_requests", number]:
+                return 200, self.shown(int(number))
+            case "PUT", ["merge_requests", number]:
+                assert list(body) == ["description"]
+                self.pulls[int(number)] |= body
+                return 200, self.shown(int(number))
+        raise AssertionError(f"unexpected request: {method} {path}")
+
+    def shown(self, number: int) -> dict[str, Any]:
+        pull = self.pulls[number]
+        head = pull["sha"] or git(self.remote, "rev-parse", pull["source_branch"])
+        ids = {"iid": number, "source_project_id": 1, "target_project_id": 1}
+        return pull | ids | {"sha": None if self.no_commit else head}
+
+    def end(self, number: int, state: str) -> None:
+        """What the maintainer does on the page of GitLab."""
+        pull = self.pulls[number]
+        head = git(self.remote, "rev-parse", pull["source_branch"])
+        pull |= {"state": state, "sha": head}
+        if state == "merged":
+            base = pull["target_branch"]
+            tree = git(self.remote, "rev-parse", f"{head}^{{tree}}")
+            merge = git(
+                self.remote,
+                *("commit-tree", tree, "-p", base, "-p", head, "-m", "Merge"),
+            )
+            git(self.remote, "update-ref", f"refs/heads/{base}", merge)
+
+
+@pytest.fixture
+def lab_world(world: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    """The same project on GitLab. The commands reach the same fake."""
+    remote: Path = world["remote"]
+    config_file: Path = world["config_file"]
+    config = yaml.safe_load(config_file.read_text())
+    del config["github"]
+    token = {"token_command": ["echo", "token"]}
+    config["gitlab"] = {"url": SERVER, "project": PROJECT} | token
+    config["publish"] = {"merge": "manual"}
+    config_file.write_text(yaml.safe_dump(config))
+
+    lab = FakeLab(remote)
+    opener = urllib.request.build_opener(NoRedirect, lab)
+    monkeypatch.setattr(gitlab, "_opener", lambda _: opener)
+    monkeypatch.setattr(GitLab, "push", fetching_push(remote))
+    client = GitLab(SERVER, PROJECT, "token", remote=str(remote))
+    monkeypatch.setattr("commiteam.orchestrator.__main__.GitLab", lambda *_: client)
+    clock, store = world["clock"], world["store"]
+    monkeypatch.setattr(
+        "commiteam.orchestrator.__main__.SqliteStore",
+        lambda path: SqliteStore(path, clock),
+    )
+
+    def restart() -> Orchestrator:
+        return Orchestrator(config_file, SqliteStore(store.path, clock), client)
+
+    return world | {"lab": lab, "loop": restart(), "restart": restart}
+
+
+def publish_on_gitlab(lab_world: dict[str, Any], closes: int | None = None) -> None:
+    lab_world["store"].add("Add zero", "Support zero.", closes)
+    for _ in range(6):
+        assert lab_world["loop"].step()
+
+
+def assert_nothing_was_merged(lab: FakeLab) -> None:
+    assert not any(line.endswith("/merge") for line in lab.sent)
+
+
+def test_gitlab_task_waits_for_the_maintainer_and_is_merged(
+    lab_world: dict[str, Any], caplog: pytest.LogCaptureFixture
+) -> None:
+    loop: Orchestrator = lab_world["loop"]
+    store: Store = lab_world["store"]
+    lab: FakeLab = lab_world["lab"]
+    caplog.set_level("INFO")
+    publish_on_gitlab(lab_world, closes=5)
+    task = store.get(1)
+    assert (task.state, task.pull, task.note) == ("waits_merge", 1, None)
+    assert "opened PR #1" in caplog.text
+    pull = lab.pulls[1]
+    assert (pull["source_branch"], pull["target_branch"], pull["title"]) == (
+        task.branch,
+        "main",
+        "Add zero",
+    )
+    assert git(lab_world["remote"], "rev-parse", task.branch or "") == task.head_sha
+    for part in ("\nCloses #5\n", "The command `make check` passed", "Looks right."):
+        assert part in pull["description"]
+    assert not loop.step()
+
+    lab.end(1, "merged")
+    loop.refresh()
+
+    assert (store.get(1).state, store.get(1).note) == ("merged", None)
+    assert_nothing_was_merged(lab)
+
+
+def test_gitlab_task_that_is_sent_back(
+    lab_world: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    loop: Orchestrator = lab_world["loop"]
+    store: Store = lab_world["store"]
+    lab: FakeLab = lab_world["lab"]
+    publish_on_gitlab(lab_world)
+    first = store.get(1)
+
+    def send_back(text: str) -> int:
+        monkeypatch.setattr("sys.stdin", io.StringIO(text))
+        return main(["--config", str(lab_world["config_file"]), "send-back", "1"])
+
+    assert send_back("Say two.") == 0
+    assert "PR #1" in capsys.readouterr().out
+    assert send_back("Say three.") == 1
+    assert [round.text for round in store.get(1).owner_history] == ["Say two."]
+
+    monkeypatch.setenv("FAKE_CONTENT", "zero = 0  # two")
+    for _ in range(4):
+        assert loop.step()
+
+    task = store.get(1)
+    assert (task.state, task.pull, list(lab.pulls)) == ("waits_merge", 1, [1])
+    assert task.head_sha != first.head_sha
+    assert lab.shown(1)["sha"] == task.head_sha
+    description = lab.pulls[1]["description"]
+    assert "> Say two." in last_input(lab_world, "implement")
+    assert "Say two." in description and f"`{task.head_sha}`" in description
+    assert lab.sent.count("POST merge_requests") == 1
+    assert_nothing_was_merged(lab)
+
+
+def test_gitlab_pr_that_the_maintainer_closes(lab_world: dict[str, Any]) -> None:
+    lab: FakeLab = lab_world["lab"]
+    publish_on_gitlab(lab_world)
+
+    lab.end(1, "closed")
+    lab_world["loop"].refresh()
+
+    task = lab_world["store"].get(1)
+    assert (task.state, task.pull) == ("cancelled", None)
+    assert task.note == "PR #1 was closed without a merge."
+    assert_nothing_was_merged(lab)
+
+
+def test_gitlab_number_of_another_pr_does_not_end_the_task(
+    lab_world: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The configuration names another server now: its PR 1 is not ours."""
+    lab: FakeLab = lab_world["lab"]
+    store: Store = lab_world["store"]
+    publish_on_gitlab(lab_world)
+    lab.pulls[1] |= {"source_branch": "agent/other", "state": "merged", "sha": "f" * 40}
+
+    lab_world["restart"]().refresh()
+
+    assert (store.get(1).state, store.get(1).pull) == ("waits_merge", 1)
+    assert "is not the PR of task 1" in caplog.text
+    monkeypatch.setattr("sys.stdin", io.StringIO("Say two."))
+    arguments = ["--config", str(lab_world["config_file"])]
+    assert main([*arguments, "send-back", "1"]) == 1
+    assert store.get(1).owner_history == ()
+    assert main([*arguments, "cancel", "1"]) == 0
+    assert not any(line.startswith("PUT ") for line in lab.sent)
+
+
+def test_gitlab_pr_from_before_a_crash(lab_world: dict[str, Any]) -> None:
+    store: Store = lab_world["store"]
+    lab: FakeLab = lab_world["lab"]
+    lab.lose_answer = True
+    publish_on_gitlab(lab_world)
+    task = store.get(1)
+    assert (task.state, task.pull, list(lab.pulls)) == ("publish", None, [1])
+
+    lab_world["clock"].time += timedelta(hours=1)
+    assert lab_world["restart"]().step()
+
+    task = store.get(1)
+    assert (task.state, task.pull, list(lab.pulls)) == ("waits_merge", 1, [1])
+    assert lab.sent.count("POST merge_requests") == 1
+
+
+def test_gitlab_shows_no_commit_after_the_creation(
+    lab_world: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    loop: Orchestrator = lab_world["loop"]
+    store: Store = lab_world["store"]
+    lab: FakeLab = lab_world["lab"]
+    store.add("Add zero", "Support zero.")
+    for _ in range(5):
+        assert loop.step()
+    lab.no_commit = True
+    waits: list[float] = []
+    with monkeypatch.context() as patch:
+        patch.setattr("time.sleep", waits.append)
+        assert loop.step()
+    task = store.get(1)
+    assert (task.state, task.pull, waits) == ("publish", 1, [5] * 5)
+    assert task.not_before == lab_world["clock"].time + timedelta(minutes=30)
+    assert task.note is not None and "shows no commit for PR #1" in task.note
+    assert "Somebody" not in task.note and "another commit" not in task.note
+
+    lab.no_commit = False
+    lab_world["clock"].time += timedelta(minutes=30)
+    assert loop.step()
+    assert store.get(1).state == "waits_merge"

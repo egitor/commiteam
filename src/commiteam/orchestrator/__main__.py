@@ -44,8 +44,15 @@ from commiteam.orchestrator.evidence import (
     passed_check,
     work_warnings,
 )
+from commiteam.orchestrator.git_host import GitHost
 from commiteam.orchestrator.github import GitHub
-from commiteam.orchestrator.issue import arguments_refusal, comments_note, issue_refusal
+from commiteam.orchestrator.gitlab import GitLab
+from commiteam.orchestrator.issue import (
+    arguments_refusal,
+    comments_note,
+    host_refusal,
+    issue_refusal,
+)
 from commiteam.orchestrator.limits import limit_lines
 from commiteam.orchestrator.machine import (
     AnotherLoop,
@@ -358,9 +365,11 @@ def _add_issue(
     allow_protected: bool,
     after: int | None,
 ) -> None:
-    # A number that no issue can have must not reach GitHub.
+    # A number that no issue can have must not reach the git host.
     check_issue_number(number)
-    issue = _github(config).issue(number)
+    if reason := host_refusal(gitlab=config.gitlab is not None):
+        raise UserError(reason)
+    issue = _git_host(config).issue(number)
     if reason := issue_refusal(number, issue):
         raise UserError(reason)
     id = store.add(
@@ -380,9 +389,15 @@ def _secret_source(command: list[str]) -> SecretSource:
     return TokenCommand(command)
 
 
-def _github(config: Config) -> GitHub:
-    token = _secret_source(config.github.token_command).read()
-    return GitHub(config.github.repo, token)
+def _git_host(config: Config) -> GitHost:
+    """The adapter for the host that the configuration names."""
+    if gitlab := config.gitlab:
+        token = _secret_source(gitlab.token_command).read()
+        ca_file = None if gitlab.ca_file is None else Path(gitlab.ca_file).expanduser()
+        return GitLab(gitlab.url, gitlab.project, token, ca_file)
+    github = config.github
+    assert github is not None  # Config has one of the two.
+    return GitHub(github.repo, _secret_source(github.token_command).read())
 
 
 def _channel(config: Config) -> Channel | None:
@@ -391,7 +406,8 @@ def _channel(config: Config) -> Channel | None:
 
 
 def _start_loop(args: argparse.Namespace, config: Config, store: Store) -> Orchestrator:
-    return Orchestrator(args.config, store, _github(config), _channel)
+    host = _git_host(config)
+    return Orchestrator(args.config, store, host, _channel, loaded=config)
 
 
 def _show_status(args: argparse.Namespace, config: Config, store: Store) -> None:
@@ -725,7 +741,7 @@ def _answer(
 def _settle(config: Path, store: Store, id: int) -> tuple[Task, bool]:
     """The maintainer could merge or close the PR, and the loop does not know it yet.
 
-    Return the task that the command decides about, and True only if GitHub has just
+    Return the task that the command decides about, and True only if the host has just
     said that the PR is open.
     """
     task = _get(store, id)
@@ -733,13 +749,14 @@ def _settle(config: Path, store: Store, id: int) -> tuple[Task, bool]:
         return task, False
     if _orchestrator(config, store).open_pull.settle(task) is not None:
         return task, True
-    # The PR can have ended, so read what was saved. If GitHub could not be read, the
+    # The PR can have ended, so read what was saved. If the host could not be read, the
     # task still has its PR, and then both commands refuse it.
     return _get(store, id), False
 
 
 def _orchestrator(config: Path, store: Store) -> Orchestrator:
-    return Orchestrator(config, store, _github(load_config(config)))
+    loaded = load_config(config)
+    return Orchestrator(config, store, _git_host(loaded), loaded=loaded)
 
 
 def _send_back(config: Path, store: Store, id: int, feedback: str) -> None:

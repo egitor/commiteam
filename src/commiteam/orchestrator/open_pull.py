@@ -18,7 +18,7 @@ from commiteam.orchestrator.step_result import (
     say,
     say_cancelled,
 )
-from commiteam.orchestrator.store import ACTIVE, Store, Task, _head
+from commiteam.orchestrator.store import ACTIVE, Store, Task, _branch, _head
 from commiteam.orchestrator.text import _lf
 from commiteam.runner.changes import changed_paths
 from commiteam.runner.config import Config
@@ -57,7 +57,7 @@ class OpenPull:
         """Return the open PR, or save its end if it has ended."""
         assert task.pull is not None
         try:
-            pull = self.github.pull(task.pull)
+            pull = self.read(task)
         except RunError as error:
             text = f"cannot read the state of PR #{task.pull}: {error}"
             say(task, text, logging.WARNING)
@@ -67,20 +67,57 @@ class OpenPull:
         self.closed(task, pull)
         return None
 
+    def read(self, task: Task) -> Pull:
+        """Read the PR with the saved number of the task."""
+        assert task.pull is not None
+        return self._own(task, self.github.pull(task.pull))
+
+    def _own(self, task: Task, pull: Pull) -> Pull:
+        """Raise RunError if this is not the PR of the task. Then it must not decide
+        about the task and gets no edit."""
+        if reason := identity_refusal(task, pull):
+            raise RunError(reason)
+        return pull
+
     def publish_pull(self, task: Task, before_push: str | None = None) -> Pull:
         assert task.pull is not None
         try:
             if before_push is not None:
-                return self.github.pull_after_push(task.pull, before_push)
-            return self.github.pull(task.pull)
+                pull = self.github.pull_after_push(task.pull, before_push)
+            else:
+                pull = self.github.pull(task.pull)
         except RunError as error:
             if task.pull_head == task.head_sha and task.pull_head is not None:
                 raise _pending_description(task, str(error)) from error
             raise
+        # Outside of the try: the pause there says that the commit is on the PR, and a
+        # PR of something else does not have it.
+        return self._own(task, pull)
+
+    def opened_pull(self, task: Task) -> Pull:
+        """The PR that was just created. It should have the head of the task."""
+        assert task.pull is not None
+        return self._own(task, self.github.pull_after_open(task.pull, _head(task)))
 
     def verify_revision_pull(self, task: Task, pull: Pull, expected: str) -> None:
+        self.pause_if_behind(task, pull, expected)
         if reason := pull_refusal(task, pull, self.config.workflow.base, expected):
             raise Stop(reason)
+
+    def pause_if_behind(self, task: Task, pull: Pull, expected: str | None) -> None:
+        """Raise Pause if the PR only lags behind its branch. A host can show an old
+        commit long after a push. Nobody else changed the branch if it still has the
+        commit that the platform put there."""
+        if not can_lag(pull, self.config.workflow.base, expected):
+            return
+        assert expected is not None
+        try:
+            tip = self.github.branch_tip(self.root, _pull_branch(task))
+        except RunError as error:
+            # Without the branch, nobody can say if somebody changed it.
+            raise _unread_branch(task, expected, str(error)) from error
+        if pause := lag_pause(task, expected, tip):
+            raise pause
 
     def protected(self, task: Task, tip: str, *heads: str) -> list[str]:
         """The files that only the maintainer may merge, guards first, if one of these
@@ -216,6 +253,48 @@ class OpenPull:
         else:
             notes.append(f"The last commit of the platform was {later[:12]}. {result}")
         return notes
+
+
+def _pull_branch(task: Task) -> str:
+    """The branch of the PR of this task."""
+    return task.pull_branch or _branch(task)
+
+
+def identity_refusal(task: Task, pull: Pull) -> str | None:
+    """Why the PR with the saved number is not the PR of this task, or None. The number
+    alone does not prove it: config.yaml can name another server or project now."""
+    if pull.branch is None or pull.branch == _pull_branch(task):
+        return None
+    return (
+        f"PR #{task.pull} does not come from the branch {_pull_branch(task)} of this "
+        f"project, so it is not the PR of task {task.id}. Restore the git host in "
+        f"config.yaml, or use `cancel {task.id}`."
+    )
+
+
+def can_lag(pull: Pull, base: str, expected: str | None) -> bool:
+    """Can the PR only lag behind its branch? Not with another target."""
+    return expected is not None and pull.base == base and pull.head != expected
+
+
+def lag_pause(task: Task, expected: str, tip: str | None) -> Pause | None:
+    """The pause for a PR that does not show the commit expected, if its branch has it.
+    tip: the last commit of the branch. None: somebody else changed the branch."""
+    if tip != expected:
+        return None
+    return Pause(
+        f"PR #{task.pull}: the git host still shows the previous head. "
+        f"Its branch has commit {expected[:12]}.",
+        None,
+    )
+
+
+def _unread_branch(task: Task, expected: str, reason: str) -> Pause:
+    return Pause(
+        f"PR #{task.pull} shows another commit than {expected[:12]}, and its branch "
+        f"cannot be read: {reason}",
+        None,
+    )
 
 
 def pull_refusal(task: Task, pull: Pull, base: str, expected: str) -> str | None:

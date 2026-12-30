@@ -1,4 +1,4 @@
-"""The GitHub token from the command in the configuration."""
+"""The token of the git host from the command in the configuration."""
 
 import re
 

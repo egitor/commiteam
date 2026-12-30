@@ -829,7 +829,7 @@ def test_commands_with_a_pull(
     ]
     # What `show` leaves out is what the platform refuses now, also with GitHub at hand.
     queue.monkeypatch.setattr(
-        "commiteam.orchestrator.__main__._github", lambda _: cast(GitHost, None)
+        "commiteam.orchestrator.__main__._git_host", lambda _: cast(GitHost, None)
     )
     before = queue.path.read_bytes()
     for command in expected:

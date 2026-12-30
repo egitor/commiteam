@@ -9,23 +9,30 @@ class RunError(Exception):
 
 
 def call(
-    *command: str, timeout_s: float = 300, env: dict[str, str] | None = None
+    *command: str,
+    timeout_s: float = 300,
+    env: dict[str, str] | None = None,
+    unset: tuple[str, ...] = (),
 ) -> str:
     """Return stdout. Raise RunError if the command fails, hangs or cannot start.
 
     env is added to the environment of the host. It can hold a secret, so an error
-    message does not show its values.
+    message does not show its values. The command does not get the variables of the host
+    that unset names.
     """
-    return _text(_run(command, timeout_s, env or {}).stdout)
+    return _text(_run(command, timeout_s, env or {}, unset).stdout)
 
 
 def call_bytes(*command: str, timeout_s: float = 300) -> bytes:
     """Like call(), but return stdout as it is: not decoded, the same line ends."""
-    return _run(command, timeout_s, {}).stdout
+    return _run(command, timeout_s, {}, ()).stdout
 
 
 def _run(
-    command: tuple[str, ...], timeout_s: float, env: dict[str, str]
+    command: tuple[str, ...],
+    timeout_s: float,
+    env: dict[str, str],
+    unset: tuple[str, ...],
 ) -> subprocess.CompletedProcess[bytes]:
     try:
         done = subprocess.run(
@@ -33,7 +40,7 @@ def _run(
             stdin=subprocess.DEVNULL,
             capture_output=True,
             timeout=timeout_s,
-            env=os.environ | env,
+            env={k: v for k, v in (os.environ | env).items() if k not in unset},
             check=False,
         )
     except subprocess.TimeoutExpired as error:

@@ -384,7 +384,7 @@ def _authors(store: Store, task: Task) -> list[Artifact]:
 
 def _approval(store: Store, task: Task) -> Artifact | None:
     """The commit_approval() of the head. An unknown author stops the task, also
-    without an approval: nothing of such a branch may go to GitHub."""
+    without an approval: nothing of such a branch may go to the git host."""
     _authors(store, task)
     return commit_approval(store, task, task.head_sha)
 

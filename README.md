@@ -1,6 +1,6 @@
 # commiteam
 
-commiteam is a platform of AI agents. A team of roles takes a task from a request to a checked change and a pull request on GitHub. It is for a developer who works with Claude or ChatGPT subscriptions, not with API access. The agents are Claude Code and Codex.
+commiteam is a platform of AI agents. A team of roles takes a task from a request to a checked change and a pull request on GitHub or a merge request on GitLab. It is for a developer who works with Claude or ChatGPT subscriptions, not with API access. The agents are Claude Code and Codex.
 
 Each role works in a throwaway sandbox and gets only the rights it needs. A control configuration outside this repository says which roles write which repository.
 
@@ -38,14 +38,16 @@ In a clone you need no installation: use `uv run commiteam`.
 
 ## Configuration
 
-Each `config.yaml` must say who merges the PRs:
+Each `config.yaml` has either the block `github` or the block `gitlab`, for the git host of the project ([both in the example](demo/config.yaml)). The messages of the platform say "PR" for a merge request too. On GitLab, `add --issue` is not possible yet.
+
+Each `config.yaml` must also say who merges the PRs:
 
 ```
 publish:
   merge: auto
 ```
 
-With `auto`, the platform merges a PR with a passed check and the approval of a reviewer. You still merge it if it changes a protected file or had your feedback ([full rule](docs/VISION.md#44-repository-rules)). With `manual`, you merge every PR, and the check and the review run as usual. The running loop reads a change again, but a PR that already waits for you keeps waiting.
+With `auto`, the platform merges a PR with a passed check and the approval of a reviewer. You still merge it if it changes a protected file or had your feedback ([full rule](docs/VISION.md#44-repository-rules)). With `manual`, you merge every PR, and the check and the review run as usual. GitLab needs `manual`. The running loop reads a change again, but a PR that already waits for you keeps waiting.
 
 Each `config.yaml` must also say, with `true` or `false`, if you approve each plan before the code:
 

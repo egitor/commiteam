@@ -31,7 +31,7 @@ NOT_CHECKED = (
 
 
 class NextStep(NamedTuple):
-    # None for an action on GitHub.
+    # None for an action on the git host.
     command: str | None
     effect: str
 

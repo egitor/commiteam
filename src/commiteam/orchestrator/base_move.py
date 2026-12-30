@@ -193,7 +193,7 @@ class MovedBase:
 
     @property
     def base_ref(self) -> str:
-        """The fresh base branch from GitHub, in the repository of the maintainer."""
+        """The fresh base branch from the host, in the repository of the maintainer."""
         return f"commiteam/{self.config.workflow.base}"
 
     def fetch_base(self) -> str:
@@ -359,7 +359,7 @@ class MovedBase:
         """
         assert task.pull is not None
         published = task.pull_head or _head(task)
-        pull = self.github.pull(task.pull)
+        pull = self.open_pull.read(task)
         if pull.state != "open":
             self.open_pull.closed(task, pull)
             return False
